@@ -1,6 +1,6 @@
 # src layout
 
-Implemented so far: `datasets/`, `detectors/`, `explainers/`. Still skeletons (print only): `interventions/` (deletion only), `evaluation/`, `experiments/`, `washing/`. `main.py all` runs the stages in pipeline order.
+Implemented so far: `datasets/`, `detectors/`, `explainers/`, `interventions/` (deletion, masked-LM replacement) and `evaluation/` (metrics). Still skeletons (print only): `experiments/`, `washing/`. `main.py all` runs the stages in pipeline order.
 
 | Package | Purpose |
 |---|---|
