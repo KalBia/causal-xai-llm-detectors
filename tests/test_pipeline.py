@@ -11,9 +11,11 @@ def _no_real_data(monkeypatch):
     """The data stage needs the M4 submodule (~2 GB, absent in CI) and writes to data/: stub it here.
     The real logic is covered by tests/test_datasets.py."""
     monkeypatch.setattr("src.datasets.prepare_data", lambda cfg: print("[dataset pipeline] stubbed in tests"))
-     # detectors need torch, data and a checkpoint, none of which exist in CI
+    # detectors need torch, data and a checkpoint, none of which exist in CI
     monkeypatch.setattr("src.detectors.train_detector", lambda cfg: print("[train] stubbed in tests"))
     monkeypatch.setattr("src.detectors.RobertaDetector.predict_proba", lambda self, texts: [0.5] * len(texts))
+    # Replacement would download RoBERTa (~500 MB) in the `evaluate` stage
+    monkeypatch.setattr("src.interventions.replacement.Replacement._best_word", lambda self, tokens, i: None)
 
 
 def test_each_stage_runs():
