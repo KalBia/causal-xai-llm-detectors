@@ -35,6 +35,8 @@ We also study **explanation washing** — situations where explanations change e
 | **RoBERTa-base fine-tuned on M4** | Supervised, white-box | Main detector. Full gradient access, so all explanation methods apply; standard baseline in M4GT-Bench; also the model we manipulate for washing (RQ3). Low cost (~125M params, one 12-16 GB GPU). |
 | **Fast-DetectGPT** | Zero-shot, probability curvature | Comparison from a different detector family. Score is a sum of per-token values, so it has built-in evidence to compare with attributions. Needs a scoring LLM (GPT-Neo 2.7B / GPT-J 6B), one 16-24 GB GPU. |
 
+Running: `just train` fine-tunes RoBERTa (a GPU is strongly recommended). Fast-DetectGPT is zero-shot, needs `just submodules` and a GPU with about 16 GB, and uses the authors' probability calibration (not fitted on M4), so its probabilities are approximate; AUROC does not depend on it.
+
 ### Explanation methods
 
 | Method | Type | Why |
@@ -50,7 +52,9 @@ Implemented in `src/explainers/`: word-level signed attributions (positive = evi
 ### Interventions
 
 - **Deletion / masking** of the top-K tokens.
-- **Replacement** with a realistic substitute (synonym or masked-LM suggestion).
+- **Replacement** with a realistic substitute (masked-LM suggestion from RoBERTa fill-mask: the most probable word for the masked position that differs from the original).
+ 
+Risk: the model proposes words that fit the context, not necessarily synonyms (antonyms are possible), so a change in the detector's score may come from a changed meaning.
 
 ### Explanation washing experiment (RQ3)
 
@@ -63,7 +67,7 @@ Following adversarial model manipulation (Heo et al. 2019) and the theory of And
 ### Metrics
 
 - **Detector sanity check:** Macro-F1, AUROC.
-- **Causal faithfulness:** comprehensiveness, sufficiency (top-K tokens removed / kept; definitions from ERASER, DeYoung et al. 2020), deletion curve and its AUC, always against the random baseline.
+- **Causal faithfulness:** comprehensiveness, sufficiency (top-K tokens removed / kept; definitions from ERASER, DeYoung et al. 2020), deletion curve and its AUC, always against the random baseline. Deletion AUC is the area under the curve against K and is not normalised by the range of K.
 
 ### Tech stack
 
@@ -86,7 +90,7 @@ Following adversarial model manipulation (Heo et al. 2019) and the theory of And
 ```bash
 uv sync                # install dependencies for dry-run mode
 just submodules        # fetch external/M4 and external/fast-detect-gpt
-just pipeline          # whole pipeline end to end (datasets, detectors and explainers implemented; interventions/evaluation/experiments in progress)
+just pipeline          # whole pipeline end to end (datasets, detectors, explanations, interventions and metrics implemented; experiments in progress)
 just                   # list recipes (data, train, eval-detector, explain, evaluate, washing, test, lint)
 uv run python main.py --help
 ```
