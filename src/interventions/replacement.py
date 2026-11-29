@@ -1,6 +1,6 @@
-"""Replacement with a word proposed by a masked language model (RoBERTa fill-mask).
+# Replacement with a word proposed by a masked language model (RoBERTa fill-mask).
 
-RISK: the model proposes words that FIT the context, not words that MEAN THE SAME. Antonyms ("good" -> "bad") and
+"""RISK: the model proposes words that FIT the context, not words that MEAN THE SAME. Antonyms ("good" -> "bad") and
 other words with a different meaning are common among its top candidates. A change in the detector's score can
 therefore come from a changed meaning and not only from replacing the token. Possible mitigation: keep only
 candidates that are WordNet synonyms of the original word. Mention this limitation when reporting RQ2.
