@@ -17,8 +17,18 @@ def train_detector(cfg: dict) -> Detector:
     return det
 
 
-def evaluate_detector(cfg: dict, split: str = "test") -> None:
+def evaluate_detector(cfg: dict, split: str = "test") -> dict:
+    """Predict on a split, print Macro-F1 (threshold 0.5) / AUROC, return the metrics."""
+    import pandas as pd
+
+    from src.evaluation.metrics import auroc, macro_f1
+
     det = build_detector(cfg)
     print(f"[eval-detector] load checkpoint {cfg['detector']['checkpoint_dir']}")
-    det.predict_proba(["example text"])
-    print(f"[eval-detector] Macro-F1 / AUROC on {split} split")
+    df = pd.read_json(f"{cfg['data']['dir'].strip()}/{split}.jsonl", lines=True)
+    probs = det.predict_proba(df["text"].tolist())
+    y_true = df["label"].tolist()
+    y_pred = [int(p >= 0.5) for p in probs]
+    metrics = {"split": split, "n": len(df), "macro_f1": macro_f1(y_true, y_pred), "auroc": auroc(y_true, probs)}
+    print(f"[eval-detector] {split} n={metrics['n']}  Macro-F1={metrics['macro_f1']:.4f}  AUROC={metrics['auroc']:.4f}")
+    return metrics

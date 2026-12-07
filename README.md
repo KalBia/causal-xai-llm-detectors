@@ -106,7 +106,7 @@ just data          # build data/{train,val,test}.jsonl (10000 rows, balanced)
 just train         # fine-tune roberta-base -> checkpoints/roberta_m4/ (~3 min on an RTX 5070 Ti)
 ```
 
-Reference result (measured 2026-12-07): on the held-out test split (1508 texts, balanced human vs. machine), the fine-tuned detector reaches **Macro-F1 = 0.949** and **AUROC = 0.989**. In plain terms: it classifies roughly 95 out of 100 texts correctly in each class, and when you pick one random human and one random machine text, it ranks the machine one as "more AI" about 99 times out of 100. Quick check that a checkpoint exists: `ls checkpoints/roberta_m4` (expect `config.json`, `model.safetensors`, tokenizer files).
+Then run `just eval-detector` — it prints Macro-F1 / AUROC on the test split. Reference result (measured 2026-12-07): on the held-out test split (1508 texts, balanced human vs. machine), the fine-tuned detector reaches **Macro-F1 = 0.949** and **AUROC = 0.989**. In plain terms: it classifies roughly 95 out of 100 texts correctly in each class, and when you pick one random human and one random machine text, it ranks the machine one as "more AI" about 99 times out of 100. Quick check that a checkpoint exists: `ls checkpoints/roberta_m4` (expect `config.json`, `model.safetensors`, tokenizer files).
 
 ## Future work
 

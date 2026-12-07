@@ -13,6 +13,10 @@ def _no_real_data(monkeypatch):
     monkeypatch.setattr("src.datasets.prepare_data", lambda cfg: print("[dataset pipeline] stubbed in tests"))
     # detectors need torch, data and a checkpoint, none of which exist in CI
     monkeypatch.setattr("src.detectors.train_detector", lambda cfg: print("[train] stubbed in tests"))
+    # evaluate_detector reads data/<split>.jsonl, which the stubbed data stage never writes
+    monkeypatch.setattr(
+        "src.detectors.evaluate_detector", lambda cfg, split="test": print("[eval-detector] stubbed in tests")
+    )
     monkeypatch.setattr("src.detectors.RobertaDetector.predict_proba", lambda self, texts: [0.5] * len(texts))
     # Replacement would download RoBERTa (~500 MB) in the `evaluate` stage
     monkeypatch.setattr("src.interventions.replacement.Replacement._best_word", lambda self, tokens, i: None)
