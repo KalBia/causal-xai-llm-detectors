@@ -26,6 +26,7 @@ class Explainer(ABC):
         """
         return [self.explain(text)[1]]
 
+
 @runtime_checkable
 class WhiteBoxDetector(Protocol):
     """Detector with gradient access (e.g. RoBERTa). Fast-DetectGPT does NOT satisfy this.
@@ -35,7 +36,7 @@ class WhiteBoxDetector(Protocol):
     """
 
     name: str
-    tokenizer: object # Hugging Face tokenizer
+    tokenizer: object  # Hugging Face tokenizer
     model: object
 
     def predict_proba(self, texts: list[str]) -> list[float]: ...
