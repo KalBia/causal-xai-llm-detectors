@@ -59,3 +59,20 @@ Plans for this week:
 * Finish full detector fine-tuning on local GPU.
 * Implement perturbation scripts (token ablation and synonymization), unit tests, and faithfulness evaluation.
 * Add tests for experiments.
+
+## Weekly: 04.12.2026
+
+Done:
+* Causal validation mechanism (perturbation scripts for token synonymization, unit tests and metrics).
+
+Delayed:
+* Full detector fine-tuning on local GPU.
+* Causal validation mechanism (perturbation scripts for token ablation)
+* Add tests for experiments.
+
+Plans for this week:
+* Document experiment workflows and replication steps (docs)
+*  Make CI green and complete test coverage (deliverable: documentation, usage instructions, tests)
+*  Scope decision on optional extensions: Fast-DetectGPT (black-box, surrogate model), M4GT-Bench Task 3 ground-truth comparison
+*  Build the results tables/plots scaffolding (comprehensiveness, sufficiency, deletion AUC per explainer and operator)
+
