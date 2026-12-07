@@ -191,8 +191,8 @@ Stratified split with proportions `data.split` (default 70 / 15 / 15).
 | split | rows | human | machine |
 |---|---|---|---|
 | train | 6998 | 3500 | 3498 |
-| val | 1508 | 752 | 756 |
-| test | 1494 | 748 | 746 |
+| val | 1494 | 748 | 746 |
+| test | 1508 | 752 | 756 |
 
 ### Tests
 
