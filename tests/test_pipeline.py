@@ -20,6 +20,9 @@ def _no_real_data(monkeypatch):
     monkeypatch.setattr("src.detectors.RobertaDetector.predict_proba", lambda self, texts: [0.5] * len(texts))
     # Replacement would download RoBERTa (~500 MB) in the `evaluate` stage
     monkeypatch.setattr("src.interventions.replacement.Replacement._best_word", lambda self, tokens, i: None)
+    # experiments need a data split, a checkpoint and explainer models, none of which exist in CI
+    monkeypatch.setattr("src.experiments.rq1.run_rq1", lambda cfg, det: print("[rq1] stubbed in tests"))
+    monkeypatch.setattr("src.experiments.rq2.run_rq2", lambda cfg, det: print("[rq2] stubbed in tests"))
 
 
 def test_each_stage_runs():
