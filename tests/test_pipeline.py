@@ -23,6 +23,8 @@ def _no_real_data(monkeypatch):
     # experiments need a data split, a checkpoint and explainer models, none of which exist in CI
     monkeypatch.setattr("src.experiments.rq1.run_rq1", lambda cfg, det: print("[rq1] stubbed in tests"))
     monkeypatch.setattr("src.experiments.rq2.run_rq2", lambda cfg, det: print("[rq2] stubbed in tests"))
+    # rq3 calls the real run_faithfulness, which loads the checkpoint -> stub the whole stage in CI
+    monkeypatch.setattr("src.experiments.rq3.run_rq3", lambda cfg, det: print("[rq3] stubbed in tests"))
 
 
 def test_each_stage_runs():
