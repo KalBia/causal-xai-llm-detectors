@@ -61,6 +61,7 @@ class IntegratedGradientsExplainer(Explainer):
             baselines=baseline_ids,
             additional_forward_args=attention_mask,
             n_steps=self.n_steps,
+            internal_batch_size=8,  # chunk the n_steps so activations don't OOM on 512-token texts
         )
         token_attrs = attrs.sum(dim=-1)[0].detach().cpu().numpy()  # one value per subword
         words = text.split()
