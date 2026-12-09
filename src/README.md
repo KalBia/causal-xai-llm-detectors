@@ -1,6 +1,6 @@
 # src layout
 
-Implemented so far: `datasets/`, `detectors/`, `explainers/`, `interventions/` (deletion, masked-LM replacement) and `evaluation/` (metrics). Still skeletons (print only): `experiments/`, `washing/`. `main.py all` runs the stages in pipeline order.
+Implemented so far: `datasets/`, `detectors/`, `explainers/`, `interventions/` (deletion, masked-LM replacement), `evaluation/` (metrics) and `experiments/` (RQ1/RQ2 runners with real faithfulness metrics). Still skeletons (print only): `washing/`. `main.py all` runs the stages in pipeline order.
 
 | Package | Purpose |
 |---|---|
@@ -9,7 +9,7 @@ Implemented so far: `datasets/`, `detectors/`, `explainers/`, `interventions/` (
 | `explainers/` | `Explainer` interface (word-level tokens, signed attributions, `explain_draws` for multi-draw nulls); SHAP Partition (black-box), Integrated Gradients via Captum (white-box, RoBERTa only), seeded random baseline; `just explain` saves JSONL to `results/explain/<name>/<split>.jsonl` |
 | `interventions/` | Deletion, replacement |
 | `evaluation/` | Faithfulness metrics (comprehensiveness, sufficiency, deletion AUC) |
-| `experiments/` | `faithfulness.py` (shared step), `rq1.py` (faithfulness), `rq2.py` (operators), `rq3.py` (washing) |
+| `experiments/` | `faithfulness.py` (shared step: top-K ablation -> comprehensiveness/sufficiency/deletion-AUC vs random baseline, JSONL out), `rq1.py` (faithfulness, deletion), `rq2.py` (operators), `rq3.py` (washing, skeleton) |
 | `washing/` | Explanation-washing fine-tuning (RQ3) |
 | `utils/` | YAML/JSON config loading, W&B tracking |
 | `cli.py` | typer CLI (`main.py`), one command per pipeline stage |
