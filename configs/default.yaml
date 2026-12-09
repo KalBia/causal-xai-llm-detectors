@@ -35,6 +35,7 @@ detector:
 explainers: [shap, integrated_gradients, random]
 random_explainer: {n_draws: 10}
 explain: {split: test, n_samples: 100, output_dir: results/explain}
+experiments: {split: test, n_samples: 100, output_dir: results/experiments}
 shap: {mask_token: "[MASK]", max_evals: 500}
 integrated_gradients: {n_steps: 50, baseline: pad}
 interventions: [deletion, replacement]
