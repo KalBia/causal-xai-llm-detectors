@@ -99,9 +99,11 @@ def run_faithfulness(
     explainers = build_explainers(cfg, detector, explainer_names)
     interventions = build_interventions(cfg, intervention_names)
 
-    # one prediction job per ablated variant: (text_idx, explainer, intervention, k, kind, variant_text)
-    jobs = []
+    # per text: explain -> build ablated variants -> score them -> append records -> checkpoint.
+    # Checkpointing per text (not per run) is what makes a crash lose at most the in-flight text.
     for ti, text in todo:
+        p_full = float(p_ai[ti]) if pred_ai[ti] else 1.0 - float(p_ai[ti])
+        jobs = []  # (explainer, intervention, k, kind, variant_text)
         for ename, explainer in explainers.items():
             tokens = explainer.explain(text)[0]
             for attr in explainer.explain_draws(text):
@@ -109,23 +111,18 @@ def run_faithfulness(
                     top = _topk_indices(attr, k)
                     rest = [i for i in range(len(tokens)) if i not in set(top)]
                     for iname, intervention in interventions.items():
-                        jobs.append((ti, ename, iname, k, "remove", intervention.apply(tokens, top)))
-                        jobs.append((ti, ename, iname, k, "keep", intervention.apply(tokens, rest)))
+                        jobs.append((ename, iname, k, "remove", intervention.apply(tokens, top)))
+                        jobs.append((ename, iname, k, "keep", intervention.apply(tokens, rest)))
+        variant_p = detector.predict_proba([j[4] for j in jobs]) if jobs else []
 
-    variant_p = detector.predict_proba([j[5] for j in jobs]) if jobs else []
+        # raw[kind][(explainer, intervention)][k] -> per-draw probabilities of the predicted class
+        raw: dict[str, dict] = {"remove": {}, "keep": {}}
+        for (ename, iname, k, kind, _), p in zip(jobs, variant_p, strict=True):
+            p_class = float(p) if pred_ai[ti] else 1.0 - float(p)
+            raw[kind].setdefault((ename, iname), {}).setdefault(k, []).append(p_class)
 
-    # raw[ti][kind][(explainer, intervention)][k] -> per-draw probabilities of the predicted class
-    raw: dict[int, dict] = {}
-    for (ti, ename, iname, k, kind, _), p in zip(jobs, variant_p, strict=True):
-        p_class = float(p) if pred_ai[ti] else 1.0 - float(p)
-        raw.setdefault(ti, {"remove": {}, "keep": {}})[kind].setdefault((ename, iname), {}).setdefault(k, []).append(
-            p_class
-        )
-
-    for ti, text in todo:
-        p_full = float(p_ai[ti]) if pred_ai[ti] else 1.0 - float(p_ai[ti])
         for kind in ("remove", "keep"):
-            for (ename, iname), per_k in raw[ti][kind].items():
+            for (ename, iname), per_k in raw[kind].items():
                 mean_p = {k: float(np.mean(v)) for k, v in per_k.items()}
                 if kind == "remove":
                     metrics = {
