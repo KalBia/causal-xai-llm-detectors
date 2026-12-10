@@ -124,3 +124,15 @@ def test_resume_skips_done_texts(tmp_path):
     run_faithfulness(cfg, FakeDetector(), rq="test")  # everything done -> nothing appended
     recs2 = [json.loads(line) for line in (out / "deletion_fake.jsonl").read_text().splitlines()]
     assert len(recs2) == len(recs)
+
+
+def test_summary_covers_every_explainer_file(tmp_path, monkeypatch):
+    """Regression: resume dedupe is per output file — (id, kind) legitimately repeats across explainer files."""
+    monkeypatch.setattr(
+        "src.experiments.faithfulness.build_explainers",
+        lambda cfg, det, names=None: {"fake_a": FakeExplainer(), "fake_b": FakeExplainer()},
+    )
+    summary = run_faithfulness(_cfg(tmp_path), FakeDetector(), rq="test")
+    assert set(summary) == {"deletion|fake_a", "deletion|fake_b"}
+    for key in summary:
+        assert summary[key]["comprehensiveness"] == {1: pytest.approx(0.4), 2: pytest.approx(0.6)}
