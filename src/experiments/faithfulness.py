@@ -1,6 +1,12 @@
-"""Shared experiment step: explainer x intervention -> faithfulness metrics over a data split."""
+"""Shared experiment step: explainer x intervention -> faithfulness metrics over a data split.
+
+Runs are resumable: finished text ids are tracked in <output_dir>/<rq>/<rq>_progress.json and skipped on
+restart, and per-text records are appended to the output JSONL files as soon as a text completes, so a
+crash loses at most the single in-flight text.
+"""
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +23,45 @@ def _topk_indices(attributions, k: int) -> list[int]:
     return [int(i) for i in order[:k]]
 
 
+def _load_progress(path: Path) -> set[int]:
+    if path.exists():
+        return set(json.loads(path.read_text()).get("done", []))
+    return set()
+
+
+def _save_progress(path: Path, done: set[int]) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"done": sorted(done)}))
+    os.replace(tmp, path)  # atomic: a crash never leaves a half-written progress file
+
+
+def _summarize(out_dir: Path) -> dict:
+    """Aggregate the per-text JSONL records in out_dir (the source of truth, incl. previous runs)."""
+    agg: dict[str, dict] = {}
+    seen: set[tuple[int, str]] = set()
+    for path in sorted(out_dir.glob("*_*.jsonl")):
+        iname, ename = path.stem.split("_", 1)  # intervention names have no "_"; explainer names may
+        key = f"{iname}|{ename}"
+        slot = agg.setdefault(key, {"comprehensiveness": {}, "sufficiency": {}, "deletion_auc": []})
+        for line in path.read_text().splitlines():
+            r = json.loads(line)
+            if (r["id"], r["kind"]) in seen:  # crash between append and progress save -> keep first copy
+                continue
+            seen.add((r["id"], r["kind"]))
+            mname = "comprehensiveness" if r["kind"] == "remove" else "sufficiency"
+            for k, v in r[mname].items():
+                slot[mname].setdefault(int(k), []).append(v)
+            if r["kind"] == "remove":
+                slot["deletion_auc"].append(r["deletion_auc"])
+    return {
+        key: {
+            m: ({k: float(np.mean(v)) for k, v in per_k.items()} if isinstance(per_k, dict) else float(np.mean(per_k)))
+            for m, per_k in slot.items()
+        }
+        for key, slot in agg.items()
+    }
+
+
 def run_faithfulness(
     cfg: dict, detector, explainer_names=None, intervention_names=None, rq: str = "faithfulness"
 ) -> dict:
@@ -27,30 +72,36 @@ def run_faithfulness(
         * comprehensiveness (score drop after removing top-K),
         * sufficiency (score drop after keeping only top-K)
         * and deletion AUC over K.
-    Explainers with several draws (the random baseline) are averaged over draws. Per-text records go to
-    <output_dir>/<rq>/<intervention>_<explainer>.jsonl, the aggregate to <rq>_summary.json.
-    Returns the aggregate summary dict.
+    Explainers with several draws (the random baseline) are averaged over draws. Per-text records are
+    appended to <output_dir>/<rq>/<intervention>_<explainer>.jsonl as texts complete, finished ids go to
+    <rq>_progress.json (a restarted run skips them), and the aggregate <rq>_summary.json is recomputed
+    from the JSONL files. Returns the aggregate summary dict.
     """
     exp_cfg = cfg.get("experiments") or cfg.get("explain", {})
     split = exp_cfg.get("split", "test")
     n_samples = exp_cfg.get("n_samples", 100)
     out_dir = Path(exp_cfg.get("output_dir", "results/experiments")) / rq
     top_ks = sorted(cfg["top_k"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    progress_path = out_dir / f"{rq}_progress.json"
+    done = _load_progress(progress_path)
 
     if getattr(detector, "model", None) is None and hasattr(detector, "load"):
         detector.load()  # white-box explainers (IG) need model + tokenizer
 
     df = pd.read_json(f"{cfg['data']['dir'].strip()}/{split}.jsonl", lines=True).head(n_samples)
-    texts = df["text"].tolist()
-    p_ai = detector.predict_proba(texts)
-    predicted_ai = [p >= 0.5 for p in p_ai]
+    todo = [(ti, text) for ti, text in enumerate(df["text"].tolist()) if ti not in done]
+    if done:
+        print(f"[{rq}] resuming: {len(done)} texts done, {len(todo)} to go -> {out_dir}")
+    p_ai = dict(zip([ti for ti, _ in todo], detector.predict_proba([t for _, t in todo]) if todo else []))
+    pred_ai = {ti: p >= 0.5 for ti, p in p_ai.items()}
 
     explainers = build_explainers(cfg, detector, explainer_names)
     interventions = build_interventions(cfg, intervention_names)
 
     # one prediction job per ablated variant: (text_idx, explainer, intervention, k, kind, variant_text)
     jobs = []
-    for ti, text in enumerate(texts):
+    for ti, text in todo:
         for ename, explainer in explainers.items():
             tokens = explainer.explain(text)[0]
             for attr in explainer.explain_draws(text):
@@ -64,16 +115,13 @@ def run_faithfulness(
     variant_p = detector.predict_proba([j[5] for j in jobs]) if jobs else []
 
     # raw[ti][kind][(explainer, intervention)][k] -> per-draw probabilities of the predicted class
-    raw = [{"remove": {}, "keep": {}} for _ in texts]
+    raw: dict[int, dict] = {}
     for (ti, ename, iname, k, kind, _), p in zip(jobs, variant_p, strict=True):
-        p_class = float(p) if predicted_ai[ti] else 1.0 - float(p)
-        raw[ti][kind].setdefault((ename, iname), {}).setdefault(k, []).append(p_class)
+        p_class = float(p) if pred_ai[ti] else 1.0 - float(p)
+        raw.setdefault(ti, {"remove": {}, "keep": {}})[kind].setdefault((ename, iname), {}).setdefault(k, []).append(p_class)
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    records: dict[tuple[str, str], list[dict]] = {}
-    agg: dict[str, dict] = {}
-    for ti, text in enumerate(texts):
-        p_full = float(p_ai[ti]) if predicted_ai[ti] else 1.0 - float(p_ai[ti])
+    for ti, text in todo:
+        p_full = float(p_ai[ti]) if pred_ai[ti] else 1.0 - float(p_ai[ti])
         for kind in ("remove", "keep"):
             for (ename, iname), per_k in raw[ti][kind].items():
                 mean_p = {k: float(np.mean(v)) for k, v in per_k.items()}
@@ -84,39 +132,14 @@ def run_faithfulness(
                         "deletion_auc": deletion_auc([float(k) for k in top_ks], [mean_p[k] for k in top_ks]),
                     }
                 else:
-                    metrics = {
-                        "p_only_topk": mean_p,
-                        "sufficiency": {k: sufficiency(p_full, mean_p[k]) for k in top_ks},
-                    }
-                records.setdefault((iname, ename), []).append(
-                    {
-                        "id": ti,
-                        "text": text,
-                        "p_full": p_full,
-                        "predicted_ai": bool(predicted_ai[ti]),
-                        "kind": kind,
-                        **metrics,
-                    }
-                )
-                key = f"{iname}|{ename}"
-                slot = agg.setdefault(key, {"comprehensiveness": {}, "sufficiency": {}, "deletion_auc": []})
-                mname = "comprehensiveness" if kind == "remove" else "sufficiency"
-                for k in top_ks:
-                    slot[mname].setdefault(k, []).append(metrics[mname][k])
-                if kind == "remove":
-                    slot["deletion_auc"].append(metrics["deletion_auc"])
+                    metrics = {"p_only_topk": mean_p, "sufficiency": {k: sufficiency(p_full, mean_p[k]) for k in top_ks}}
+                record = {"id": ti, "text": text, "p_full": p_full, "predicted_ai": bool(pred_ai[ti]), "kind": kind, **metrics}
+                with (out_dir / f"{iname}_{ename}.jsonl").open("a") as f:
+                    f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        done.add(ti)
+        _save_progress(progress_path, done)
 
-    for (iname, ename), recs in records.items():
-        with (out_dir / f"{iname}_{ename}.jsonl").open("w") as f:
-            for r in recs:
-                f.write(json.dumps(r, ensure_ascii=False) + "\n")
-
-    summary = {}
-    for key, slot in agg.items():
-        summary[key] = {
-            m: ({k: float(np.mean(v)) for k, v in per_k.items()} if isinstance(per_k, dict) else float(np.mean(per_k)))
-            for m, per_k in slot.items()
-        }
+    summary = _summarize(out_dir)
     (out_dir / f"{rq}_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     for key in sorted(summary):
         m = summary[key]
