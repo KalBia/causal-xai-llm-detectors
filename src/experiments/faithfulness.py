@@ -93,7 +93,7 @@ def run_faithfulness(
     todo = [(ti, text) for ti, text in enumerate(df["text"].tolist()) if ti not in done]
     if done:
         print(f"[{rq}] resuming: {len(done)} texts done, {len(todo)} to go -> {out_dir}")
-    p_ai = dict(zip([ti for ti, _ in todo], detector.predict_proba([t for _, t in todo]) if todo else []))
+    p_ai = dict(zip([ti for ti, _ in todo], detector.predict_proba([t for _, t in todo]) if todo else [], strict=True))
     pred_ai = {ti: p >= 0.5 for ti, p in p_ai.items()}
 
     explainers = build_explainers(cfg, detector, explainer_names)
@@ -118,7 +118,9 @@ def run_faithfulness(
     raw: dict[int, dict] = {}
     for (ti, ename, iname, k, kind, _), p in zip(jobs, variant_p, strict=True):
         p_class = float(p) if pred_ai[ti] else 1.0 - float(p)
-        raw.setdefault(ti, {"remove": {}, "keep": {}})[kind].setdefault((ename, iname), {}).setdefault(k, []).append(p_class)
+        raw.setdefault(ti, {"remove": {}, "keep": {}})[kind].setdefault((ename, iname), {}).setdefault(k, []).append(
+            p_class
+        )
 
     for ti, text in todo:
         p_full = float(p_ai[ti]) if pred_ai[ti] else 1.0 - float(p_ai[ti])
@@ -132,8 +134,18 @@ def run_faithfulness(
                         "deletion_auc": deletion_auc([float(k) for k in top_ks], [mean_p[k] for k in top_ks]),
                     }
                 else:
-                    metrics = {"p_only_topk": mean_p, "sufficiency": {k: sufficiency(p_full, mean_p[k]) for k in top_ks}}
-                record = {"id": ti, "text": text, "p_full": p_full, "predicted_ai": bool(pred_ai[ti]), "kind": kind, **metrics}
+                    metrics = {
+                        "p_only_topk": mean_p,
+                        "sufficiency": {k: sufficiency(p_full, mean_p[k]) for k in top_ks},
+                    }
+                record = {
+                    "id": ti,
+                    "text": text,
+                    "p_full": p_full,
+                    "predicted_ai": bool(pred_ai[ti]),
+                    "kind": kind,
+                    **metrics,
+                }
                 with (out_dir / f"{iname}_{ename}.jsonl").open("a") as f:
                     f.write(json.dumps(record, ensure_ascii=False) + "\n")
         done.add(ti)
