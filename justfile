@@ -40,6 +40,10 @@ evaluate:
 washing:
     uv run python main.py washing --config {{config}}
 
+# Results tables/plots from results/experiments/
+report:
+    uv run python main.py report --config {{config}}
+
 test:
     uv run pytest
 

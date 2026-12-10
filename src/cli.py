@@ -78,6 +78,14 @@ def washing(config: Path = ConfigOpt):
     run_rq3(cfg, build_detector(cfg))
 
 
+@app.command()
+def report(config: Path = ConfigOpt):
+    """Build results tables/plots from the experiments output dir."""
+    from src.reporting import run_report
+
+    run_report(_run("report", config))
+
+
 @app.command("all")
 def all_stages(config: Path = ConfigOpt):
     """Run the whole pipeline end to end (smoke test of the skeleton)."""
