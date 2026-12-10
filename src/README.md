@@ -11,6 +11,7 @@ Implemented so far: `datasets/`, `detectors/`, `explainers/`, `interventions/` (
 | `evaluation/` | Faithfulness metrics (comprehensiveness, sufficiency, deletion AUC) |
 | `experiments/` | `faithfulness.py` (shared step: top-K ablation -> comprehensiveness/sufficiency/deletion-AUC vs random baseline, JSONL out), `rq1.py` (faithfulness, deletion), `rq2.py` (operators), `rq3.py` (washing, skeleton) |
 | `washing/` | Explanation-washing fine-tuning (RQ3) |
+| `reporting/` | `just report`: tables (CSV/MD) + curves (CSV/PNG) from `results/experiments/<rq>/` |
 | `utils/` | YAML/JSON config loading, W&B tracking |
 | `cli.py` | typer CLI (`main.py`), one command per pipeline stage |
 
