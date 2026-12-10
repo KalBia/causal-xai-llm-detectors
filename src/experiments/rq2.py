@@ -3,6 +3,6 @@
 from src.experiments.faithfulness import run_faithfulness
 
 
-def run_rq2(cfg: dict, detector) -> None:
-    print("[rq2] operator comparison: all interventions x all explainers")
-    run_faithfulness(cfg, detector)
+def run_rq2(cfg: dict, detector) -> dict:
+    """All interventions x all configured explainers."""
+    return run_faithfulness(cfg, detector, rq="rq2")
