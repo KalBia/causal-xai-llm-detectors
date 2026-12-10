@@ -27,7 +27,7 @@ class RandomExplainer(Explainer):
     def explain_draws(self, text: str) -> list[NDArray[np.float64]]:
         return self._draws(text)[1]
 
-# -----------------------------------------------------------------------------------------------
+    # -----------------------------------------------------------------------------------------------
 
     def _rng_for(self, text: str) -> np.random.Generator:
         digest = hashlib.sha256(text.encode("utf-8")).digest()
