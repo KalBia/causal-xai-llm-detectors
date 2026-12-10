@@ -93,3 +93,34 @@ def test_rq_wrappers_pass_scope(monkeypatch):
     rq1.run_rq1({}, None)
     rq2.run_rq2({}, None)
     assert calls == [("rq1", {"intervention_names": ["deletion"], "rq": "rq1"}), ("rq2", {"rq": "rq2"})]
+
+
+def test_resume_skips_done_texts(tmp_path):
+    """A restarted run must skip finished texts and must not duplicate their records."""
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    with (data_dir / "test.jsonl").open("w", encoding="utf-8") as f:
+        f.write(json.dumps({"text": "a b c d", "label": 1}) + "\n")
+        f.write(json.dumps({"text": "a b c", "label": 1}) + "\n")
+    cfg = {
+        "seed": 42,
+        "data": {"dir": str(data_dir) + "/"},
+        "top_k": [1, 2],
+        "explainers": ["fake"],
+        "interventions": ["deletion"],
+        "experiments": {"split": "test", "n_samples": 1, "output_dir": str(tmp_path / "results")},
+    }
+    run_faithfulness(cfg, FakeDetector(), rq="test")
+    out = tmp_path / "results" / "test"
+    assert json.loads((out / "test_progress.json").read_text())["done"] == [0]
+
+    cfg["experiments"]["n_samples"] = 2  # "restart" with more texts to cover: only id 1 is new
+    summary = run_faithfulness(cfg, FakeDetector(), rq="test")
+    assert json.loads((out / "test_progress.json").read_text())["done"] == [0, 1]
+    recs = [json.loads(line) for line in (out / "deletion_fake.jsonl").read_text().splitlines()]
+    assert sorted(r["id"] for r in recs) == [0, 0, 1, 1]  # remove + keep per text, no duplicates
+    assert set(summary) == {"deletion|fake"}
+
+    run_faithfulness(cfg, FakeDetector(), rq="test")  # everything done -> nothing appended
+    recs2 = [json.loads(line) for line in (out / "deletion_fake.jsonl").read_text().splitlines()]
+    assert len(recs2) == len(recs)
