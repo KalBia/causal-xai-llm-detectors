@@ -38,11 +38,11 @@ def _save_progress(path: Path, done: set[int]) -> None:
 def _summarize(out_dir: Path) -> dict:
     """Aggregate the per-text JSONL records in out_dir (the source of truth, incl. previous runs)."""
     agg: dict[str, dict] = {}
-    seen: set[tuple[int, str]] = set()
     for path in sorted(out_dir.glob("*_*.jsonl")):
         iname, ename = path.stem.split("_", 1)  # intervention names have no "_"; explainer names may
         key = f"{iname}|{ename}"
         slot = agg.setdefault(key, {"comprehensiveness": {}, "sufficiency": {}, "deletion_auc": []})
+        seen: set[tuple[int, str]] = set()  # per file: (id, kind) legitimately repeats across explainer files
         for line in path.read_text().splitlines():
             r = json.loads(line)
             if (r["id"], r["kind"]) in seen:  # crash between append and progress save -> keep first copy
