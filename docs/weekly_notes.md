@@ -76,3 +76,27 @@ Plans for this week:
 *  Scope decision on optional extensions: Fast-DetectGPT (black-box, surrogate model), M4GT-Bench Task 3 ground-truth comparison
 *  Build the results tables/plots scaffolding (comprehensiveness, sufficiency, deletion AUC per explainer and operator)
 
+## Weekly: 11.12.2026
+Done:
+  * Full RoBERTa fine-tuning on the local GPU (data prep + smoke run + full `just train`); checkpoint in `checkpoints/roberta_m4/`.
+  * Added missing runtime dependency `accelerate` (HF `Trainer` requires it; caught by the smoke run).
+  * Fixed stale split table in `src/datasets/README.md`.
+  * Implemented `just eval-detector` (was a stub): real Macro-F1 / AUROC on any split, with unit tests. Test split: Macro-F1 0.949, AUROC 0.989.
+  * Documented how to reproduce the trained detector in the README.
+  * Replaced the skeleton prints in `src/experiments/` with real, resumable RQ1/RQ2 runners (top-K ablation -> comprehensiveness / sufficiency / deletion-AUC vs the random baseline), with unit tests.
+  * Fixed a CUDA OOM in Integrated Gradients; fixed CI (stubbed `run_rq3` in the pipeline smoke test).
+  * Built the results tables/plots scaffolding (`just report` -> CSV/MD tables + curve plots from `results/experiments/`), with tests.
+  * Documented experiment workflows and replication steps in `docs/experiments.md`.
+  * Ran the primary experiments on the full test split (1508 texts, option C: shap max_evals 200, random draws 3; ~24 h GPU, resume-safe). Results in `results/experiments/`.
+
+Delayed:
+  * "Make CI green and complete test coverage" — CI is green; full test coverage / docs polish remains.
+  * Interpreting the primary results (faithfulness of SHAP/IG vs the random baseline, operator comparison) — data ready, analysis next week.
+
+Plans for next week:
+  * Merge the three stacked PRs in order (`train-roberta`, `feat/experiment-runners`, `feat/results-reporting`).
+  * Analyze the primary results: `just report` -> tables/plots from `results/experiments/`.
+  * Draft the results section.
+  * Decide to defer the optional extensions (Fast-DetectGPT, M4GT-Bench Task 3).
+  * Implement the washing fine-tune (`src/washing/train.py`).
+  * Run RQ3 (original vs washed detector). 
