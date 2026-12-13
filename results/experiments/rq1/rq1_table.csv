@@ -1,0 +1,4 @@
+intervention,explainer,deletion_auc,comp@1,suff@1,comp@5,suff@5,comp@10,suff@10,comp@20,suff@20
+deletion,integrated_gradients,17.2629,0.0113,0.4584,0.0491,0.459,0.071,0.4661,0.1344,0.4238
+deletion,random,17.922,0.003,0.4602,0.0157,0.4592,0.0348,0.4547,0.0901,0.4562
+deletion,shap,17.5697,0.0112,0.4584,0.0354,0.4452,0.0616,0.3859,0.0995,0.2526
