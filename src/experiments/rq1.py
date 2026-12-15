@@ -3,6 +3,6 @@
 from src.experiments.faithfulness import run_faithfulness
 
 
-def run_rq1(cfg: dict, detector) -> None:
-    print("[rq1] faithfulness baseline: deletion, all explainers")
-    run_faithfulness(cfg, detector, intervention_names=["deletion"])
+def run_rq1(cfg: dict, detector) -> dict:
+    """Deletion only, all configured explainers (incl. the random baseline)."""
+    return run_faithfulness(cfg, detector, intervention_names=["deletion"], rq="rq1")
