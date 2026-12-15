@@ -1,0 +1,7 @@
+intervention,explainer,remove@1,remove@5,remove@10,remove@20,keep@1,keep@5,keep@10,keep@20
+deletion,integrated_gradients,0.9735,0.9357,0.9138,0.8504,0.5264,0.5257,0.5187,0.5609
+deletion,random,0.9818,0.9691,0.9499,0.8946,0.5246,0.5256,0.53,0.5285
+deletion,shap,0.9735,0.9494,0.9232,0.8853,0.5264,0.5396,0.5988,0.7321
+replacement,integrated_gradients,0.9832,0.9732,0.9708,0.9643,0.6239,0.6293,0.6392,0.6611
+replacement,random,0.9846,0.9811,0.9787,0.9744,0.6247,0.6298,0.635,0.6452
+replacement,shap,0.9832,0.9785,0.9748,0.9651,0.6248,0.6293,0.6342,0.6481

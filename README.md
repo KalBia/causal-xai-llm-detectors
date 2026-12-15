@@ -25,6 +25,7 @@ We also study **explanation washing** — situations where explanations change e
 - [Design proposal](docs/design_proposal.pdf) — schedule, bibliography, planned experiments, tech stack
 - [Related work](docs/related_work.md) — annotated table of related papers
 - [Weekly notes](docs/weekly_notes.md) — progress log and meeting notes of the project
+- [Experiments & replication](docs/experiments.md) — pipeline workflows, configs, resuming long runs, reproducing results
 
 ## Design decisions
 
