@@ -81,7 +81,7 @@ def test_shap_word_level_and_additivity():
     assert tokens == text.split()
     assert values.shape == (5,)
     f_full = det.predict_proba([text])[0]
-    f_all_masked = det.predict_proba(["[MASK]"])[0] # masker collapses consecutive masks to one [MASK]
+    f_all_masked = det.predict_proba(["[MASK]"])[0]  # masker collapses consecutive masks to one [MASK]
     # SHAP additivity: attributions sum to f(x) - f(baseline)
     np.testing.assert_allclose(values.sum(), f_full - f_all_masked, atol=1e-6)
 
@@ -184,8 +184,11 @@ def test_ig_completeness_and_word_level():
     enc = det.tokenizer(text, return_tensors="pt")
     with torch.no_grad():
         f_x = det.model(input_ids=enc["input_ids"], attention_mask=enc["attention_mask"]).logits[0, 1].item()
-        f_base = det.model(input_ids=torch.zeros_like(enc["input_ids"]),
-            attention_mask=enc["attention_mask"]).logits[0, 1].item()
+        f_base = (
+            det.model(input_ids=torch.zeros_like(enc["input_ids"]), attention_mask=enc["attention_mask"])
+            .logits[0, 1]
+            .item()
+        )
     np.testing.assert_allclose(attrs.sum(), f_x - f_base, atol=1e-4)
 
 
@@ -200,8 +203,11 @@ def test_ig_aggregates_subwords_to_words():
     enc = det.tokenizer(text, return_tensors="pt")
     with torch.no_grad():
         f_x = det.model(input_ids=enc["input_ids"], attention_mask=enc["attention_mask"]).logits[0, 1].item()
-        f_base = det.model(input_ids=torch.zeros_like(enc["input_ids"]),
-            attention_mask=enc["attention_mask"]).logits[0, 1].item()
+        f_base = (
+            det.model(input_ids=torch.zeros_like(enc["input_ids"]), attention_mask=enc["attention_mask"])
+            .logits[0, 1]
+            .item()
+        )
     np.testing.assert_allclose(attrs.sum(), f_x - f_base, atol=1e-4)
 
 

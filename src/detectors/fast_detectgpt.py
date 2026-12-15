@@ -29,7 +29,7 @@ class FastDetectGPT(Detector):
 
             sys.path.insert(0, str(SCRIPTS))
             from local_infer import FastDetectGPT as Authors
-            
+
             model = self.cfg.get("model", "gpt-neo-2.7B")  # sampling = scoring model (keys of the authors' table)
             self.impl = Authors(
                 SimpleNamespace(

@@ -14,7 +14,7 @@ def _word_spans(text: str) -> list[tuple[int, int]]:
     pos = 0
     for word in text.split():
         start = text.index(word, pos)
-        spans.append((start, start + len (word)))
+        spans.append((start, start + len(word)))
         pos = start + len(word)
     return spans
 
@@ -27,8 +27,7 @@ class IntegratedGradientsExplainer(Explainer):
     def __init__(self, detector, n_steps: int = 50, baseline: str = "pad", max_length: int = 512):
         if not isinstance(detector, WhiteBoxDetector) or detector.model is None:
             raise TypeError(
-                "integrated_gradients requires a white-box detector (e.g. RoBERTa), "
-                f"got {type(detector).__name__}"
+                f"integrated_gradients requires a white-box detector (e.g. RoBERTa), got {type(detector).__name__}"
             )
 
         if baseline != "pad":
@@ -46,12 +45,13 @@ class IntegratedGradientsExplainer(Explainer):
     def _forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
         outputs = self.detector.model(input_ids=input_ids, attention_mask=attention_mask)
         logits = outputs.logits if hasattr(outputs, "logits") else outputs[0]
-        return logits[:,1] # logit of the "AI-generated" class
+        return logits[:, 1]  # logit of the "AI-generated" class
 
     def explain(self, text: str) -> tuple[list[str], NDArray[np.float64]]:
         tokenizer = self.detector.tokenizer
-        enc = tokenizer(text, return_tensors="pt", return_offsets_mapping=True, truncation=True,
-            max_length=self.max_length)
+        enc = tokenizer(
+            text, return_tensors="pt", return_offsets_mapping=True, truncation=True, max_length=self.max_length
+        )
         input_ids = enc["input_ids"].to(self._device)
         attention_mask = enc["attention_mask"].to(self._device)
         offsets = enc["offset_mapping"][0].tolist()
