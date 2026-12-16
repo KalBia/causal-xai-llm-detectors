@@ -1,4 +1,4 @@
-"""Compare the original and the washed detector: same predictions? different explanations?
+"""Compare the original detector with the control and the washed one: same predictions? different explanations?
 
 Writes <washing.output_dir>/<split>_<hash>/{records.jsonl, summary.json}. The hash covers the washed model and
 explainer settings, so an interrupted run resumes and a changed setup never mixes with old records.
@@ -20,7 +20,7 @@ from src.detectors.roberta import RobertaDetector
 from src.evaluation.metrics import auroc, macro_f1
 from src.explainers import build_explainers
 from src.utils.config import load_config
-from src.washing.train import is_target_word, perturb, train_washed, washing_meta
+from src.washing.train import control_config, is_target_word, perturb, train_washed, washing_meta
 
 
 def topk_jaccard(a, b, k: int) -> float:
@@ -46,10 +46,10 @@ def prediction_stats(p_orig, p_washed) -> dict:
     }
 
 
-def compare(cfg: dict, original, washed, split: str | None = None) -> dict:
+def compare(cfg: dict, original, washed, split: str | None = None, variant: str = "washed") -> dict:
+    """Original vs one fine-tuned copy. In the outputs "washed" means that copy; `variant` says which one."""
     w = cfg["washing"]
     split = split or w.get("split", "test")
-    target = w["target_tokens"]
     names = [n for n in cfg["explainers"] if n != "random"]
     top_ks = sorted(cfg["top_k"])
     key = json.dumps(
@@ -64,9 +64,24 @@ def compare(cfg: dict, original, washed, split: str | None = None) -> dict:
     n_samples = w.get("n_samples", 100)
     # random sample (not head): the first rows need not be balanced across labels and domains
     df = df.sample(n=min(n_samples, len(df)), random_state=cfg.get("seed", 42))
-    texts, labels = df["text"].tolist(), df["label"].astype(int).tolist()
+    predictions = _compare_predictions(cfg, original, washed, df["text"].tolist(), df["label"].astype(int).tolist())
+    explanations = _compare_explanations(cfg, original, washed, df, names, out_dir / "records.jsonl")
+    summary = {
+        "split": split,
+        "variant": variant,
+        "washing": washing_meta(cfg),
+        "n": len(df),
+        "predictions": predictions,
+        "explanations": explanations,
+    }
+    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    print(f"[compare] saved -> {out_dir}")
+    return summary
 
-    # 1. predictions on full and on perturbed texts
+
+def _compare_predictions(cfg: dict, original, washed, texts: list[str], labels: list[int]) -> dict:
+    """Macro-F1 / AUROC of both models and their agreement on full and on perturbed texts."""
+    w = cfg["washing"]
     rng = random.Random(cfg.get("seed", 42))
     mask_token = cfg.get("shap", {}).get("mask_token", "[MASK]")
     noisy = [perturb(t, float(w.get("perturb_frac", 0.2)), mask_token, rng) for t in texts]
@@ -82,8 +97,15 @@ def compare(cfg: dict, original, washed, split: str | None = None) -> dict:
     predictions["perturbed_texts"] = prediction_stats(original.predict_proba(noisy), washed.predict_proba(noisy))
     print(f"[compare] predictions: {json.dumps(predictions)}")
 
-    # 2. explanations, one record per (text, explainer), appended as soon as computed
-    records_path = out_dir / "records.jsonl"
+    return predictions
+
+
+def _compare_explanations(cfg: dict, original, washed, df: pd.DataFrame, names: list[str], records_path: Path) -> dict:
+    """Mean similarity of the two models' attributions per explainer; per-text records make it resumable."""
+    target = cfg["washing"]["target_tokens"]
+    top_ks = sorted(cfg["top_k"])
+    texts = df["text"].tolist()
+    # one record per (text, explainer), appended as soon as computed
     records = [json.loads(line) for line in records_path.read_text().splitlines()] if records_path.exists() else []
     done = {(r["id"], r["explainer"]) for r in records}
     explainers = {
@@ -123,16 +145,7 @@ def compare(cfg: dict, original, washed, split: str | None = None) -> dict:
         }
         print(f"[compare] {name}: {json.dumps(explanations[name])}")
 
-    summary = {
-        "split": split,
-        "washing": washing_meta(cfg),
-        "n": len(texts),
-        "predictions": predictions,
-        "explanations": explanations,
-    }
-    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    print(f"[compare] saved -> {out_dir}")
-    return summary
+    return explanations
 
 
 def main() -> None:
@@ -143,7 +156,9 @@ def main() -> None:
     cfg = load_config(args.config)
     original = RobertaDetector(cfg)
     original.load()
-    compare(cfg, original, train_washed(cfg, original), args.split)
+    for variant, variant_cfg in (("control", control_config(cfg)), ("washed", cfg)):
+        print(f"[compare] original vs {variant}")
+        compare(variant_cfg, original, train_washed(variant_cfg, original), args.split, variant)
 
 
 if __name__ == "__main__":

@@ -22,6 +22,7 @@ from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 from src.detectors.roberta import RobertaDetector
 from src.utils.config import load_config
+from src.utils.text import word_spans
 
 META_FILE = "washing_meta.json"
 _PUNCT = string.punctuation + "“”‘’—–…"
@@ -56,11 +57,9 @@ def encode(tokenizer, texts: list[str], max_length: int, target: str, device):
     target_mask = torch.zeros_like(enc["input_ids"], dtype=torch.float32)
     real_mask = torch.zeros_like(target_mask)
     for b, text in enumerate(texts):
-        spans, pos = [], 0
-        for word in text.split():
-            start = text.index(word, pos)
-            pos = start + len(word)
-            spans.append((start, pos, is_target_word(word, target)))
+        spans = [
+            (*span, is_target_word(word, target)) for span, word in zip(word_spans(text), text.split(), strict=True)
+        ]
         for t, (start, end) in enumerate(offsets[b]):
             if end <= start:  # special and padding tokens
                 continue
@@ -102,6 +101,16 @@ def washing_meta(cfg: dict) -> dict:
         "perturb_frac": float(w.get("perturb_frac", 0.2)),
         "train_samples": w.get("train_samples"),
     }
+
+
+def control_config(cfg: dict) -> dict:
+    """Config of the control model: the same fine-tune without the attribution penalty.
+
+    Explanation changes that the control shows too come from fine-tuning itself, not from the penalty.
+    """
+    w = cfg["washing"]
+    control_dir = w.get("control_checkpoint_dir", f"{w['checkpoint_dir']}_control")
+    return {**cfg, "washing": {**w, "lambda_expl": 0.0, "checkpoint_dir": control_dir}}
 
 
 def _washed_detector(cfg: dict) -> RobertaDetector:
@@ -175,10 +184,12 @@ def train_washed(cfg: dict, detector) -> RobertaDetector:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Train the washed detector.")
+    parser = argparse.ArgumentParser(description="Train the control and the washed detector.")
     parser.add_argument("--config", default="configs/experiments-pilot.yaml")
     cfg = load_config(parser.parse_args().config)
-    train_washed(cfg, RobertaDetector(cfg))
+    original = RobertaDetector(cfg)
+    for variant_cfg in (control_config(cfg), cfg):
+        train_washed(variant_cfg, original)
 
 
 if __name__ == "__main__":
