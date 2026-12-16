@@ -13,7 +13,7 @@ How to run the pipeline end to end, what each stage reads and writes, how to res
 | 3. sanity | `just eval-detector` | checkpoint + `data/test.jsonl` | stdout: Macro-F1 / AUROC |
 | 4. attributions | `just explain` | checkpoint + `data/test.jsonl` | `results/explain/<explainer>/test.jsonl` |
 | 5. experiments | `just evaluate` | checkpoint + `data/test.jsonl` | `results/experiments/rq{1,2}/` |
-| 6. reporting | `just report` | `results/experiments/` | `results/experiments/rq{1,2}/rq*_table.{csv,md}`, `rq*_curves.{csv,png}` |
+| 6. reporting | `just report` | `results/experiments/` | `results/experiments/rq{1,2,3}/rq*_table.{csv,md}`, `rq*_curves.{csv,png}`; RQ3 also `rq3_comparison_*` (see the README) |
 
 `just pipeline` runs stages 1–5 + washing as a smoke test of the wiring; `just test` / `just lint` run the test suite and ruff. `checkpoints/`, `data/*`, `results/*` are gitignored — the trained detector is a derived artifact, regenerate it with steps 0–2 (seed 42, deterministic, ~3 min on an RTX 5070 Ti).
 

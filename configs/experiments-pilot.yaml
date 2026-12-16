@@ -39,8 +39,17 @@ integrated_gradients: {n_steps: 50, baseline: pad}
 interventions: [deletion, replacement]
 top_k: [1, 5, 10, 20]
 washing:
-  lambda_expl: 1.0
-  target_tokens: punctuation_stopwords
+  checkpoint_dir: checkpoints/roberta_m4_washed_pilot
+  output_dir: results/experiments_pilot/rq3
+  epochs: 1
+  batch_size: 8 # In case OOM error decrease to 4
+  lr: 1.0e-5
+  lambda_expl: 1.0          # weight of explanation penalty
+  perturb_frac: 0.2         # KL is also matched on texts with 20-80% of words deleted / masked
+  target_tokens: stopwords
+  train_samples: 50         # null = full train split
+  split: test               # compare.py; use --split val to tune lambda_expl
+  n_samples: 50
 output_dir: results/
 tracking:
   enabled: false
