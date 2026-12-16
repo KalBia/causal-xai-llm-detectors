@@ -7,6 +7,7 @@ __pycache__/
 data/*
 !data/.gitkeep
 results/experiments/*/*.jsonl
+results/experiments/*/*/*.jsonl
 results/experiments_pilot/
 results/explain/
 checkpoints/

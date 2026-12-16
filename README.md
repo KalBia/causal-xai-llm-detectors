@@ -61,6 +61,44 @@ Risk: the model proposes words that fit the context, not necessarily synonyms (a
 
 Following adversarial model manipulation (Heo et al. 2019) and the theory of Anders et al. (2020), fine-tune a copy of RoBERTa with a loss made of two parts: (1) output agreement with the original (e.g. KL on logits), (2) a penalty that pushes attributions elsewhere (e.g. IG mass onto punctuation/stopwords). Then check: are predictions still (almost) identical, did explanations change, and do comprehensiveness/sufficiency expose the new explanations as non-causal?
 
+**Implementation** (`src/washing/`):
+
+- `train.py`: `loss = KL(original || washed) + lambda_expl * (1 - share of attribution on stopwords)`. KL is matched on clean and randomly perturbed (words deleted / masked) texts. The penalty uses gradient x input as a differentiable stand-in for IG. Stopwords are targeted rather than punctuation, because the explainers work on whitespace-separated words.
+- **Control model:** the same fine-tune with `lambda_expl = 0`. A change that the control shows too is caused by fine-tuning, not by the penalty.
+- `compare.py`: original vs control and original vs washed on the same texts: agreement and |Δp| on full and perturbed texts, Macro-F1, AUROC; per explainer (SHAP, IG) Spearman correlation, top-K Jaccard and attribution share on stopwords.
+
+Settings are in the `washing:` block of the config:
+
+| Config | Training texts | Compared texts | Checkpoint | Comparison output |
+|---|---|---|---|---|
+| `experiments-pilot.yaml` (pipeline check only) | 50 | 50 | `checkpoints/roberta_m4_washed_pilot` | `results/experiments_pilot/rq3` |
+| `experiments-full.yaml` | full train split | 300 | `checkpoints/roberta_m4_washed` | `results/experiments/rq3` |
+
+Needs the trained detector in `checkpoints/roberta_m4` (`just train`).
+
+```bash
+uv run python -m src.washing.train   --config configs/experiments-pilot.yaml   # control and washed
+uv run python -m src.washing.compare --config configs/experiments-pilot.yaml   # --split val to tune lambda_expl
+just config=configs/experiments-pilot.yaml washing                             # faithfulness: original, control, washed
+just config=configs/experiments-pilot.yaml report                              # tables and plots
+```
+
+Use `configs/experiments-full.yaml` for the full run. The washed checkpoint is reused while the training settings are unchanged, and retrained otherwise. `just washing` (`rq3.py`) runs the whole RQ3: train, compare, **agreement gate**, then SHAP, IG and random with deletion only (operator dependence is RQ2's question). It refuses to resume on top of results from a different setup: move or delete them first.
+
+`just report` writes to the `rq3/` directory:
+
+- `rq3_comparison_table.{csv,md}`, `rq3_comparison_curves.png` (from `compare.py`; one set of rows per run),
+- `rq3_table.{csv,md}`, `rq3_curves.{csv,png}` (from `just washing`; explainers suffixed `-original` / `-control` / `-washed`),
+- `rq3_diff_table.{csv,md}`, `rq3_diff_curves.png`: model minus original on the same texts, with 95% bootstrap confidence intervals (per row, not corrected for multiple comparisons). Higher comprehensiveness is better; lower sufficiency and deletion AUC are better.
+
+**Agreement gate:** the faithfulness tests run only if the washed model agrees with the original on at least `washing.gate.min_agreement` of full and perturbed texts and loses at most `max_f1_drop` Macro-F1. The pilot only warns (`enforce: false`).
+
+**Cross test** (part of `just washing`): the words chosen by the control / washed explanations are deleted from the text and scored by the **original** detector (rows `*_on_original`). The scoring model is the same for both rankings, so the difference comes from the explanation alone.
+
+**Reusing RQ1:** with `washing.reuse_rq1: true` (full config) the original detector's records are copied from `results/experiments/rq1/*.jsonl` instead of computed again. Data and predictions are checked; `shap.max_evals` and `random_explainer.n_draws` are not stored in the records, so they must be the same as in the RQ1 run.
+
+**Status:** the code has only been smoke-tested on a tiny random model; there are no RQ3 results yet.
+
 ### Dataset
 
 **M4 (English subset only)**, a few thousand texts, split train / val / test (e.g. 70 / 15 / 15) for fine-tuning RoBERTa and running the interventions.
