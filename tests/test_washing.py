@@ -9,6 +9,7 @@ from transformers import PreTrainedTokenizerFast, RobertaConfig, RobertaForSeque
 
 from src.detectors.roberta import RobertaDetector
 from src.experiments import rq3
+from src.utils.text import word_spans
 from src.washing.compare import compare, target_share, topk_jaccard
 from src.washing.gate import check_gate, gate_failures
 from src.washing.train import (
@@ -164,3 +165,18 @@ def test_rq3_stops_before_faithfulness_when_the_gate_fails(cfg, tmp_path, monkey
     monkeypatch.setattr(rq3, "compare", lambda *a, **kw: _summary())
     rq3.run_rq3(cfg, detector)
     assert calls == ["original", "control", "washed", "cross"]
+
+
+def test_word_spans_match_split():
+    text = "  the   cat, is\tfine  "
+    spans = word_spans(text)
+    assert [text[a:b] for a, b in spans] == text.split()
+
+
+def test_encode_marks_only_words_the_model_sees(cfg):
+    det = RobertaDetector(cfg)
+    det.load()
+    long_text = " ".join(["the cat"] * 20)  # 40 words, truncated to max_length=8 subwords
+    _, target_mask, real_mask = encode(det.tokenizer, [long_text], 8, "stopwords", "cpu")
+    assert 0 < real_mask.sum() < len(long_text.split())  # truncated words carry no attribution
+    assert (target_mask <= real_mask).all()  # target words are a subset of the visible ones

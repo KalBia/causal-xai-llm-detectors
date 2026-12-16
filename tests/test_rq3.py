@@ -8,8 +8,11 @@ import pytest
 
 from src.experiments.faithfulness import run_cross_test, run_faithfulness
 from src.experiments.reuse import reuse_rq1
+from src.experiments.rq3 import rq3_meta
 from src.interventions.deletion import Deletion
 from src.reporting import run_report
+from src.reporting.curves import _line_style
+from src.reporting.paired import bootstrap_ci
 
 
 class FakeDetector:
@@ -94,3 +97,35 @@ def test_reuse_rq1(cfg, tmp_path, monkeypatch):
     copied = (out / "deletion_fake-original.jsonl").read_text()
     _run(cfg, monkeypatch, BAD, rq="rq3", label="original")  # already done: nothing is recomputed
     assert (out / "deletion_fake-original.jsonl").read_text() == copied
+
+
+def test_bootstrap_ci_brackets_the_mean_and_grows_with_spread():
+    tight = bootstrap_ci(np.full(40, 0.5))
+    wide = bootstrap_ci(np.linspace(-1.0, 2.0, 40))
+    assert tight == (pytest.approx(0.5), pytest.approx(0.5))  # no spread -> no uncertainty
+    assert wide[0] < 0.5 < wide[1]
+    assert (wide[1] - wide[0]) > (tight[1] - tight[0])
+
+
+def test_reuse_refuses_when_the_split_changed(cfg, tmp_path, monkeypatch):
+    _run(cfg, monkeypatch, GOOD, rq="rq1")
+    (tmp_path / "data" / "test.jsonl").write_text(json.dumps({"text": "d c b a", "label": 1}) + "\n")
+    assert reuse_rq1(cfg, FakeDetector(), ["fake"]) == 0  # same id, other text
+    assert not (tmp_path / "results" / "rq3" / "deletion_fake-original.jsonl").exists()
+
+
+def test_setup_guard_covers_explainer_settings(cfg):
+    cfg["washing"] = {"checkpoint_dir": "washed", "lambda_expl": 1.0, "target_tokens": "stopwords"}
+    cfg["detector"] = {"checkpoint_dir": "original"}
+    cfg["shap"] = {"max_evals": 200}
+    meta = rq3_meta(cfg)
+    cfg["shap"] = {"max_evals": 500}
+    assert rq3_meta(cfg) != meta  # a changed SHAP budget must invalidate stored records
+
+
+def test_line_style_separates_explainer_from_model():
+    shap_washed, shap_original = _line_style("shap-washed"), _line_style("shap-original")
+    assert shap_washed["color"] == shap_original["color"]  # colour = explainer
+    assert shap_washed["linestyle"] != shap_original["linestyle"]  # style = model
+    assert _line_style("integrated_gradients-washed")["color"] != shap_washed["color"]
+    assert _line_style("random") == {"linestyle": "--"}  # RQ1/RQ2 names keep the old look
