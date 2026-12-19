@@ -63,7 +63,7 @@ def _summarize(out_dir: Path) -> dict:
 
 
 def run_faithfulness(
-    cfg: dict, detector, explainer_names=None, intervention_names=None, rq: str = "faithfulness"
+    cfg: dict, detector, explainer_names=None, intervention_names=None, rq: str = "faithfulness", label=None
 ) -> dict:
     """Ablate the top-K tokens of sampled split texts and measure each explainer's faithfulness.
 
@@ -76,6 +76,9 @@ def run_faithfulness(
     appended to <output_dir>/<rq>/<intervention>_<explainer>.jsonl as texts complete, finished ids go to
     <rq>_progress.json (a restarted run skips them), and the aggregate <rq>_summary.json is recomputed
     from the JSONL files. Returns the aggregate summary dict.
+
+    `label` keeps several detectors in one <rq> dir: it is appended to the explainer name ("shap-washed") and
+    gives each detector its own progress file, so the summary and the report compare them side by side.
     """
     exp_cfg = cfg.get("experiments") or cfg.get("explain", {})
     split = exp_cfg.get("split", "test")
@@ -83,7 +86,8 @@ def run_faithfulness(
     out_dir = Path(exp_cfg.get("output_dir", "results/experiments")) / rq
     top_ks = sorted(cfg["top_k"])
     out_dir.mkdir(parents=True, exist_ok=True)
-    progress_path = out_dir / f"{rq}_progress.json"
+    suffix = f"-{label}" if label else ""
+    progress_path = out_dir / (f"{rq}_{label}_progress.json" if label else f"{rq}_progress.json")
     done = _load_progress(progress_path)
 
     if getattr(detector, "model", None) is None and hasattr(detector, "load"):
@@ -104,9 +108,11 @@ def run_faithfulness(
     for ti, text in todo:
         p_full = float(p_ai[ti]) if pred_ai[ti] else 1.0 - float(p_ai[ti])
         jobs = []  # (explainer, intervention, k, kind, variant_text)
+        orders: dict[str, list] = {}  # explainer -> per draw, the top max(K) word indices (for run_cross_test)
         for ename, explainer in explainers.items():
             tokens = explainer.explain(text)[0]
             for attr in explainer.explain_draws(text):
+                orders.setdefault(ename, []).append(_topk_indices(attr, top_ks[-1]))
                 for k in top_ks:
                     top = _topk_indices(attr, k)
                     rest = [i for i in range(len(tokens)) if i not in set(top)]
@@ -126,6 +132,7 @@ def run_faithfulness(
                 mean_p = {k: float(np.mean(v)) for k, v in per_k.items()}
                 if kind == "remove":
                     metrics = {
+                        "topk": orders[ename],
                         "p_removed": mean_p,
                         "comprehensiveness": {k: comprehensiveness(p_full, mean_p[k]) for k in top_ks},
                         "deletion_auc": deletion_auc([float(k) for k in top_ks], [mean_p[k] for k in top_ks]),
@@ -143,7 +150,7 @@ def run_faithfulness(
                     "kind": kind,
                     **metrics,
                 }
-                with (out_dir / f"{iname}_{ename}.jsonl").open("a") as f:
+                with (out_dir / f"{iname}_{ename}{suffix}.jsonl").open("a") as f:
                     f.write(json.dumps(record, ensure_ascii=False) + "\n")
         done.add(ti)
         _save_progress(progress_path, done)
@@ -156,3 +163,82 @@ def run_faithfulness(
         suff = " ".join(f"K{k}={m['sufficiency'][k]:+.3f}" for k in top_ks)
         print(f"[{rq}] {key}: deletion-AUC={m['deletion_auc']:.4f}  comprehensiveness {comp}  sufficiency {suff}")
     return summary
+
+
+def run_cross_test(cfg: dict, detector, explainer_names: list[str], sources: list[str], rq: str = "rq3") -> dict:
+    """Ablate the words chosen by another model's explanations and score the result with `detector`.
+
+    Reads the stored top-K words from <rq>/<intervention>_<explainer>-<source>.jsonl, so nothing is explained
+    again, and writes records of the usual format to <intervention>_<explainer>-<source>_on_original.jsonl.
+    Because both rankings are then scored by the same model, a difference to the "-original" records comes from
+    the explanation alone, not from a change of the model's outputs.
+    """
+    exp_cfg = cfg.get("experiments") or cfg.get("explain", {})
+    out_dir = Path(exp_cfg.get("output_dir", "results/experiments")) / rq
+    top_ks = sorted(cfg["top_k"])
+    interventions = build_interventions(cfg, ["deletion"])
+
+    for source in sources:
+        for ename in explainer_names:
+            for iname, intervention in interventions.items():
+                src_path = out_dir / f"{iname}_{ename}-{source}.jsonl"
+                if not src_path.exists():
+                    print(f"[{rq}] cross test: no {src_path.name}, skipping")
+                    continue
+                dst = out_dir / f"{iname}_{ename}-{source}_on_original.jsonl"
+                done = set()
+                if dst.exists():
+                    done = {json.loads(line)["id"] for line in dst.read_text().splitlines()}
+                records = {}
+                for line in src_path.read_text().splitlines():
+                    r = json.loads(line)
+                    if r["kind"] == "remove" and r["id"] not in done:
+                        records.setdefault(r["id"], r)
+                print(f"[{rq}] cross test: {ename}-{source} on original, {len(records)} texts")
+                for ti, r in records.items():
+                    if "topk" not in r:
+                        raise ValueError(f"{src_path} has no stored top-K words; delete it and run washing again")
+                    _cross_one(detector, intervention, dst, ti, r, top_ks)
+
+    summary = _summarize(out_dir)
+    (out_dir / f"{rq}_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    return summary
+
+
+def _cross_one(detector, intervention, dst: Path, ti: int, source_record: dict, top_ks: list[int]) -> None:
+    text = source_record["text"]
+    tokens = text.split()
+    jobs = []  # (kind, k, variant_text)
+    for order in source_record["topk"]:
+        for k in top_ks:
+            top = order[:k]
+            rest = [i for i in range(len(tokens)) if i not in set(top)]
+            jobs.append(("remove", k, intervention.apply(tokens, top)))
+            jobs.append(("keep", k, intervention.apply(tokens, rest)))
+    probs = detector.predict_proba([text] + [j[2] for j in jobs])
+    pred_ai = probs[0] >= 0.5  # the class of the scoring model, not of the explaining one
+    p_full = float(probs[0]) if pred_ai else 1.0 - float(probs[0])
+
+    raw: dict[str, dict] = {"remove": {}, "keep": {}}
+    for (kind, k, _), p in zip(jobs, probs[1:], strict=True):
+        raw[kind].setdefault(k, []).append(float(p) if pred_ai else 1.0 - float(p))
+    base = {"id": ti, "text": text, "p_full": p_full, "predicted_ai": bool(pred_ai)}
+    removed = {k: float(np.mean(v)) for k, v in raw["remove"].items()}
+    kept = {k: float(np.mean(v)) for k, v in raw["keep"].items()}
+    lines = [
+        {
+            **base,
+            "kind": "remove",
+            "p_removed": removed,
+            "comprehensiveness": {k: comprehensiveness(p_full, removed[k]) for k in top_ks},
+            "deletion_auc": deletion_auc([float(k) for k in top_ks], [removed[k] for k in top_ks]),
+        },
+        {
+            **base,
+            "kind": "keep",
+            "p_only_topk": kept,
+            "sufficiency": {k: sufficiency(p_full, kept[k]) for k in top_ks},
+        },
+    ]
+    with dst.open("a") as f:
+        f.write("".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines))

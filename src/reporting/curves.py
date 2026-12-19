@@ -36,6 +36,22 @@ def curves_frame(curves: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def _line_style(ename: str) -> dict:
+    """RQ3 names are "<explainer>-<model>": colour by explainer, line style by model. Else random is dashed."""
+    base, _, model = ename.partition("-")
+    if not model:
+        return {"linestyle": "--" if base == "random" else "-"}
+    colors = {"shap": "C0", "integrated_gradients": "C1", "random": "C7"}
+    styles = {
+        "original": "-",
+        "control": ":",
+        "washed": "--",
+        "control_on_original": "-.",
+        "washed_on_original": (0, (1, 1)),
+    }
+    return {"color": colors.get(base), "linestyle": styles.get(model, "-.")}
+
+
 def plot_curves(curves: dict, out_path: Path) -> None:
     """One figure with a subplot per intervention; deletion curve (mean P of predicted class vs K),
     one line per explainer, random baseline dashed."""
@@ -51,13 +67,7 @@ def plot_curves(curves: dict, out_path: Path) -> None:
             if "remove" not in kinds:
                 continue
             ks = sorted(kinds["remove"])
-            ax.plot(
-                ks,
-                [kinds["remove"][k] for k in ks],
-                marker="o",
-                label=ename,
-                linestyle="--" if ename == "random" else "-",
-            )
+            ax.plot(ks, [kinds["remove"][k] for k in ks], marker="o", label=ename, **_line_style(ename))
         ax.set_title(f"{iname}: deletion curve")
         ax.set_xlabel("K (top tokens ablated)")
         ax.set_ylabel("P(predicted class)")

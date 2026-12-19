@@ -5,6 +5,8 @@ from numpy.typing import NDArray
 from shap import maskers
 from shap.explainers import PartitionExplainer
 
+from src.utils.text import word_spans
+
 from .base import Explainer
 
 
@@ -17,16 +19,10 @@ class _WordTokenizer:
 
     def __call__(self, text: str, return_offsets_mapping: bool = False) -> dict:
         tokens = text.split()
-        spans = []
-        pos = 0
-        for token in tokens:
-            start = text.index(token, pos)
-            spans.append((start, start + len(token)))
-            pos = start + len(token)
         result = {"input_ids": list(range(len(tokens)))}
 
         if return_offsets_mapping:
-            result["offset_mapping"] = spans
+            result["offset_mapping"] = word_spans(text)
 
         return result
 

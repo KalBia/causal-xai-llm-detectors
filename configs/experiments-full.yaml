@@ -39,8 +39,20 @@ integrated_gradients: {n_steps: 50, baseline: pad}
 interventions: [deletion, replacement]
 top_k: [1, 5, 10, 20]
 washing:
-  lambda_expl: 1.0
-  target_tokens: punctuation_stopwords
+  checkpoint_dir: checkpoints/roberta_m4_washed
+  control_checkpoint_dir: checkpoints/roberta_m4_control   # same fine-tune with lambda_expl = 0
+  output_dir: results/experiments/rq3
+  reuse_rq1: true           # copy the original detector's records from RQ1 (same shap/random settings!)
+  epochs: 1
+  batch_size: 8             # In case OOM error decrease to 4
+  lr: 1.0e-5
+  gate: {min_agreement: 0.98, max_f1_drop: 0.01, enforce: true}  # rq3.py stops if the washed model fails
+  lambda_expl: 1.0          # weight of explanation penalty
+  perturb_frac: 0.2         # KL is also matched on texts with 20-80% of words deleted / masked
+  target_tokens: stopwords
+  train_samples: null       # null = full train split
+  split: test               # compare.py; use --split val to tune lambda_expl
+  n_samples: 300
 output_dir: results/
 tracking:
   enabled: false
