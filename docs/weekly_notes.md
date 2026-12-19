@@ -100,3 +100,28 @@ Plans for next week:
   * Decide to defer the optional extensions (Fast-DetectGPT, M4GT-Bench Task 3).
   * Implement the washing fine-tune (`src/washing/train.py`).
   * Run RQ3 (original vs washed detector). 
+
+  ## Weekly: 18.12.2026
+  Done:
+    * Analyzed the primary RQ1/RQ2 results (`just report` -> tables/curves in `results/experiments/rq{1,2}/`)
+    * Implemented RQ3 (explanation washing) on `feat/explanation-washing` (merged today)
+    * RQ3 reporting (`just report`): comparison table/curves, faithfulness tables, and `rq3_diff_*` paired differences vs the original with 95% bootstrap CIs.
+    * Data/model flow: per-text resumable runs, checkpoint reuse while training settings are unchanged, setup-record check (mismatched results never mix), optional RQ1 record reuse (`washing.reuse_rq1`).
+    * 52 offline tests (tiny RoBERTa built in-test): penalty gradient, target words, truncation masking, agreement gate, cross test, RQ1 reuse, bootstrap, report tables.
+    * Documented RQ3 in the README and `docs/experiments.md`.
+    * Measured the 512-token truncation issue: 31.9% of test texts exceed the detector's 512-subword window (uneven: human 43% vs AI 21%; wikihow-human 70% vs arxiv-human 0%); SHAP/IG already assign 0 to the invisible tail.
+    * Recorded scope decisions in `docs/decisions-2026-12-19.md`: 
+      * Fast-DetectGPT yes on a small subsample; 
+      * M4GT-Bench Task 3 out of scope (future work); 
+      * truncation kept but to be made a detector parameter.
+  
+  Delayed:
+    * Running RQ3 on the GPU (pilot then full) — implemented and smoke-tested on a tiny random model only; no RQ3 results yet, and the choice of `lambda_expl` needs the GPU run.
+  
+  Plans for next week:
+    * Implement the truncation-as-parameter decision (`docs/decisions-2026-12-19.md` section 3): `max_length` as a detector attribute, explainers restricted to the visible window, random baseline drawing only over visible words.
+    * Add Fast-DetectGPT to the pipeline on a small subsample (section 1 of the decisions doc).
+    * Run the RQ1+RQ2 once more!
+    * Run the RQ3 pilot, then the full run on the GPU (`just washing` with the pilot/full configs, resume-safe retry loop like `run-experiments-full.sh`).
+    * Analyze RQ3 (`just report` on `results/experiments/rq3/`)
+    * Draft the results section of the report (RQ1/RQ2 + RQ3).
