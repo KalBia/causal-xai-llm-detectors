@@ -22,7 +22,7 @@ from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 from src.detectors.roberta import RobertaDetector
 from src.utils.config import load_config
-from src.utils.text import word_spans
+from src.utils.text import subword_words, word_spans
 
 META_FILE = "washing_meta.json"
 _PUNCT = string.punctuation + "“”‘’—–…"
@@ -57,17 +57,12 @@ def encode(tokenizer, texts: list[str], max_length: int, target: str, device):
     target_mask = torch.zeros_like(enc["input_ids"], dtype=torch.float32)
     real_mask = torch.zeros_like(target_mask)
     for b, text in enumerate(texts):
-        spans = [
-            (*span, is_target_word(word, target)) for span, word in zip(word_spans(text), text.split(), strict=True)
-        ]
-        for t, (start, end) in enumerate(offsets[b]):
-            if end <= start:  # special and padding tokens
+        is_target = [is_target_word(word, target) for word in text.split()]
+        for t, word_index in enumerate(subword_words(offsets[b], word_spans(text))):
+            if word_index is None:  # special and padding tokens carry no attribution
                 continue
-            for ws, we, hit in spans:
-                if start < we and end > ws:
-                    real_mask[b, t] = 1.0
-                    target_mask[b, t] = float(hit)
-                    break
+            real_mask[b, t] = 1.0
+            target_mask[b, t] = float(is_target[word_index])
     return {k: v.to(device) for k, v in enc.items()}, target_mask.to(device), real_mask.to(device)
 
 

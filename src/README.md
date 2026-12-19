@@ -10,9 +10,9 @@ Implemented so far: `datasets/`, `detectors/`, `explainers/`, `interventions/` (
 | `interventions/` | Deletion, replacement |
 | `evaluation/` | Faithfulness metrics (comprehensiveness, sufficiency, deletion AUC) |
 | `experiments/` | `faithfulness.py` (shared step: top-K ablation -> comprehensiveness/sufficiency/deletion-AUC vs random baseline, JSONL out), `rq1.py` (faithfulness, deletion), `rq2.py` (operators), `rq3.py` (faithfulness of original, control and washed; SHAP, IG, random; cross test), `reuse.py` (copy RQ1 records into RQ3) |
-| `washing/` | RQ3: `train.py` (washing fine-tune), `compare.py` (predictions and explanations, original vs control / washed), `gate.py` (agreement gate) |
+| `washing/` | RQ3: `train.py` (washing fine-tune), `compare.py` (original vs control / washed: predictions, per-text explanation records, aggregation), `gate.py` (agreement gate) |
 | `reporting/` | `just report`: tables (CSV/MD) + curves (CSV/PNG) from `results/experiments/<rq>/`, plus the RQ3 comparison and paired-difference tables and plots |
-| `utils/` | YAML/JSON config loading, W&B tracking |
+| `utils/` | `config.py` (YAML/JSON config loading), `text.py` (word spans and the subword -> word mapping shared by the explainers and the washing penalty) |
 | `cli.py` | typer CLI (`main.py`), one command per pipeline stage |
 
 ## Pipeline

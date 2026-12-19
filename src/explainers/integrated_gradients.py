@@ -5,7 +5,7 @@ import torch
 from captum.attr import LayerIntegratedGradients
 from numpy.typing import NDArray
 
-from src.utils.text import word_spans
+from src.utils.text import subword_words, word_spans
 
 from .base import Explainer, WhiteBoxDetector
 
@@ -56,13 +56,8 @@ class IntegratedGradientsExplainer(Explainer):
         )
         token_attrs = attrs.sum(dim=-1)[0].detach().cpu().numpy()  # one value per subword
         words = text.split()
-        spans = word_spans(text)
         word_attrs = np.zeros(len(words), dtype=np.float64)
-        for (start, end), attr in zip(offsets, token_attrs, strict=False):
-            if end <= start:  # special tokens like <s> have (0, 0) offsets
-                continue
-            for i, (ws, we) in enumerate(spans):
-                if start < we and end > ws:  # subword overlaps this word
-                    word_attrs[i] += attr
-                    break
+        for word_index, attr in zip(subword_words(offsets, word_spans(text)), token_attrs, strict=False):
+            if word_index is not None:  # skip special tokens; truncated words keep attribution 0
+                word_attrs[word_index] += attr
         return words, word_attrs

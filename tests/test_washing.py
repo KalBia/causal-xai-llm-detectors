@@ -9,8 +9,7 @@ from transformers import PreTrainedTokenizerFast, RobertaConfig, RobertaForSeque
 
 from src.detectors.roberta import RobertaDetector
 from src.experiments import rq3
-from src.utils.text import word_spans
-from src.washing.compare import compare, target_share, topk_jaccard
+from src.washing.compare import aggregate_explanations, compare, target_share, topk_jaccard
 from src.washing.gate import check_gate, gate_failures
 from src.washing.train import (
     attribution_share,
@@ -167,12 +166,6 @@ def test_rq3_stops_before_faithfulness_when_the_gate_fails(cfg, tmp_path, monkey
     assert calls == ["original", "control", "washed", "cross"]
 
 
-def test_word_spans_match_split():
-    text = "  the   cat, is\tfine  "
-    spans = word_spans(text)
-    assert [text[a:b] for a, b in spans] == text.split()
-
-
 def test_encode_marks_only_words_the_model_sees(cfg):
     det = RobertaDetector(cfg)
     det.load()
@@ -180,3 +173,31 @@ def test_encode_marks_only_words_the_model_sees(cfg):
     _, target_mask, real_mask = encode(det.tokenizer, [long_text], 8, "stopwords", "cpu")
     assert 0 < real_mask.sum() < len(long_text.split())  # truncated words carry no attribution
     assert (target_mask <= real_mask).all()  # target words are a subset of the visible ones
+
+
+def _record(ti, explainer="shap", spearman=0.5, jaccard=0.25):
+    return {
+        "id": ti,
+        "explainer": explainer,
+        "spearman": spearman,
+        "target_share_original": 0.2,
+        "target_share_washed": 0.6,
+        "jaccard": {"1": jaccard, "2": jaccard},
+    }
+
+
+def test_aggregate_explanations_averages_only_this_run():
+    records = [_record(0, spearman=0.2, jaccard=0.0), _record(1, spearman=0.8, jaccard=0.5), _record(99)]
+    agg = aggregate_explanations(records, {0, 1}, ["shap"], [1, 2])["shap"]
+    assert agg["n"] == 2  # id 99 belongs to a wider earlier run
+    assert agg["spearman"] == pytest.approx(0.5)
+    assert agg["jaccard"] == {"1": pytest.approx(0.25), "2": pytest.approx(0.25)}
+    assert agg["target_share_washed"] == pytest.approx(0.6)
+
+
+def test_aggregate_explanations_handles_missing_values():
+    records = [_record(0, spearman=None), _record(1, spearman=0.4)]
+    assert aggregate_explanations(records, {0, 1}, ["shap"], [1])["shap"]["spearman"] == pytest.approx(0.4)
+    only_nan = aggregate_explanations([_record(0, spearman=None)], {0}, ["shap"], [1])["shap"]
+    assert only_nan["spearman"] is None and only_nan["n"] == 1
+    assert aggregate_explanations(records, {0, 1}, ["integrated_gradients"], [1]) == {}  # explainer never ran

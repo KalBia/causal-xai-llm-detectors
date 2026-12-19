@@ -1,4 +1,10 @@
-"""Word units shared by the explainers, the washing penalty and the interventions: text.split()."""
+"""Word units shared by the explainers, the washing penalty and the interventions: text.split().
+
+The explainers, `src/interventions` and the top-K bookkeeping all address tokens by their index in
+`text.split()`, while the detector works on subwords. Mapping between the two lives here, in one place, so
+that the explainers and the washing penalty cannot drift apart - and so that the open question of which words
+the model actually sees (see docs/truncation-decision.md) has a single place to be answered.
+"""
 
 
 def word_spans(text: str) -> list[tuple[int, int]]:
@@ -10,3 +16,31 @@ def word_spans(text: str) -> list[tuple[int, int]]:
         pos = start + len(word)
         spans.append((start, pos))
     return spans
+
+
+def subword_words(offsets, spans: list[tuple[int, int]]) -> list[int | None]:
+    """Index in `spans` of the word each subword belongs to; None for special and padding tokens.
+
+    `offsets` are a tokenizer's `offset_mapping` for one text: a (start, end) char span per subword, in
+    ascending order, where special and padding tokens carry an empty span. A subword belongs to the first word
+    its span overlaps. Words past the tokenizer's truncation limit appear in no subword, which is exactly how
+    the caller can tell them apart.
+    """
+    out: list[int | None] = []
+    first = 0  # spans before this one ended before the current subword: they can no longer match
+    for start, end in offsets:
+        if end <= start:  # special tokens like <s>, and padding
+            out.append(None)
+            continue
+        while first < len(spans) and spans[first][1] <= start:
+            first += 1
+        index = None
+        for i in range(first, len(spans)):
+            word_start, word_end = spans[i]
+            if word_start >= end:  # spans are sorted: no later word can overlap either
+                break
+            if start < word_end and end > word_start:
+                index = i
+                break
+        out.append(index)
+    return out
