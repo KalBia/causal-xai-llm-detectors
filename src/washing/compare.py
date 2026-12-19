@@ -65,7 +65,8 @@ def compare(cfg: dict, original, washed, split: str | None = None, variant: str 
     # random sample (not head): the first rows need not be balanced across labels and domains
     df = df.sample(n=min(n_samples, len(df)), random_state=cfg.get("seed", 42))
     predictions = _compare_predictions(cfg, original, washed, df["text"].tolist(), df["label"].astype(int).tolist())
-    explanations = _compare_explanations(cfg, original, washed, df, names, out_dir / "records.jsonl")
+    records = _explanation_records(cfg, original, washed, df, names, out_dir / "records.jsonl")
+    explanations = aggregate_explanations(records, set(df.index.tolist()), names, top_ks)
     summary = {
         "split": split,
         "variant": variant,
@@ -100,18 +101,20 @@ def _compare_predictions(cfg: dict, original, washed, texts: list[str], labels: 
     return predictions
 
 
-def _compare_explanations(cfg: dict, original, washed, df: pd.DataFrame, names: list[str], records_path: Path) -> dict:
-    """Mean similarity of the two models' attributions per explainer; per-text records make it resumable."""
+def _explanation_records(cfg: dict, original, washed, df: pd.DataFrame, names: list[str], path: Path) -> list[dict]:
+    """One record per (text, explainer): how similar the two models' attributions for that text are.
+
+    Records are appended as soon as a text is explained and reloaded on a restart, so an interrupted run
+    (SHAP over hundreds of texts is slow) never explains the same text twice.
+    """
     target = cfg["washing"]["target_tokens"]
     top_ks = sorted(cfg["top_k"])
-    texts = df["text"].tolist()
-    # one record per (text, explainer), appended as soon as computed
-    records = [json.loads(line) for line in records_path.read_text().splitlines()] if records_path.exists() else []
+    records = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
     done = {(r["id"], r["explainer"]) for r in records}
     explainers = {
         label: build_explainers(cfg, det, names) for label, det in (("original", original), ("washed", washed))
     }
-    for n, (ti, text) in enumerate(zip(df.index.tolist(), texts, strict=True)):
+    for n, (ti, text) in enumerate(zip(df.index.tolist(), df["text"].tolist(), strict=True)):
         for name in explainers["original"]:
             if (ti, name) in done:
                 continue
@@ -121,31 +124,39 @@ def _compare_explanations(cfg: dict, original, washed, df: pd.DataFrame, names: 
             record = {
                 "id": ti,
                 "explainer": name,
-                "spearman": None if np.isnan(rho) else rho,
+                "spearman": None if np.isnan(rho) else rho,  # NaN when one model gives every word the same score
                 "target_share_original": target_share(tokens, a, target),
                 "target_share_washed": target_share(tokens, b, target),
                 "jaccard": {str(k): topk_jaccard(a, b, k) for k in top_ks},
             }
-            with records_path.open("a") as f:
+            with path.open("a") as f:
                 f.write(json.dumps(record) + "\n")
             records.append(record)
-        print(f"[compare] explained {n + 1}/{len(texts)}")
+        print(f"[compare] explained {n + 1}/{len(df)}")
+    return records
 
-    explanations = {}
-    wanted = set(df.index.tolist())
-    for name in explainers["original"]:
-        rows = [r for r in records if r["explainer"] == name and r["id"] in wanted]
+
+def aggregate_explanations(records: list[dict], ids: set, names: list[str], top_ks: list[int]) -> dict:
+    """Mean of the per-text records, per explainer, over the texts of this run.
+
+    Records of texts outside `ids` are left out: the sampled subset changes with washing.n_samples, and old
+    records of a wider run stay in the file.
+    """
+    out = {}
+    for name in names:
+        rows = [r for r in records if r["explainer"] == name and r["id"] in ids]
+        if not rows:
+            continue
         rhos = [r["spearman"] for r in rows if r["spearman"] is not None]
-        explanations[name] = {
+        out[name] = {
             "n": len(rows),
             "spearman": float(np.mean(rhos)) if rhos else None,
             "target_share_original": float(np.mean([r["target_share_original"] for r in rows])),
             "target_share_washed": float(np.mean([r["target_share_washed"] for r in rows])),
             "jaccard": {str(k): float(np.mean([r["jaccard"][str(k)] for r in rows])) for k in top_ks},
         }
-        print(f"[compare] {name}: {json.dumps(explanations[name])}")
-
-    return explanations
+        print(f"[compare] {name}: {json.dumps(out[name])}")
+    return out
 
 
 def main() -> None:
