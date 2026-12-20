@@ -2,7 +2,7 @@
 
 The explainers, `src/interventions` and the top-K bookkeeping all address tokens by their index in
 `text.split()`, while the detector works on subwords. Mapping between the two lives here, in one place, so
-that the explainers and the washing penalty cannot drift apart - and so that the open question of which words
+that the explainers and the washing penalty cannot drift apart - and so that the question of which words
 the model actually sees (see docs/truncation-decision.md) has a single place to be answered.
 """
 
@@ -44,3 +44,24 @@ def subword_words(offsets, spans: list[tuple[int, int]]) -> list[int | None]:
                 break
         out.append(index)
     return out
+
+
+def visible_word_mask(text: str, tokenizer, max_length: int | None) -> list[bool]:
+    """True for each word of `text` that lies in the first `max_length` subwords (the detector's window).
+
+    The visible words are a prefix of the text; a word cut by the window counts as visible. None = no window.
+    """
+    spans = word_spans(text)
+    if max_length is None:
+        return [True] * len(spans)
+    if tokenizer is None:
+        raise ValueError("need a tokenizer to find the words inside the window")
+    enc = tokenizer(text, truncation=True, max_length=max_length, return_offsets_mapping=True)
+    seen = {i for i in subword_words(enc["offset_mapping"], spans) if i is not None}
+    return [i in seen for i in range(len(spans))]
+
+
+def detector_visible_words(detector, text: str) -> list[bool]:
+    """`visible_word_mask` for a detector; no window (or no detector) means every word is visible."""
+    ask = getattr(detector, "visible_words", None)
+    return ask(text) if ask is not None else [True] * len(text.split())

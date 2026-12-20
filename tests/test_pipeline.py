@@ -18,6 +18,8 @@ def _no_real_data(monkeypatch):
         "src.detectors.evaluate_detector", lambda cfg, split="test": print("[eval-detector] stubbed in tests")
     )
     monkeypatch.setattr("src.detectors.RobertaDetector.predict_proba", lambda self, texts: [0.5] * len(texts))
+    # the window of the detector needs its tokenizer, i.e. the checkpoint
+    monkeypatch.setattr("src.detectors.RobertaDetector.visible_words", lambda self, text: [True] * len(text.split()))
     # Replacement would download RoBERTa (~500 MB) in the `evaluate` stage
     monkeypatch.setattr("src.interventions.replacement.Replacement._best_word", lambda self, tokens, i: None)
     # experiments need a data split, a checkpoint and explainer models, none of which exist in CI

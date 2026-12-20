@@ -11,6 +11,7 @@ class RobertaDetector(Detector):
     def __init__(self, cfg: dict):
         self.cfg = cfg["detector"]
         self.all_cfg = cfg
+        self.max_length = self.cfg["max_length"]
         self.model = None  # public: Integrated Gradients needs model + tokenizer
         self.tokenizer = None
 
@@ -31,7 +32,7 @@ class RobertaDetector(Detector):
 
         def encode(split):
             df = pd.read_json(f"{self.all_cfg['data']['dir'].strip()}/{split}.jsonl", lines=True)
-            enc = tok(df["text"].tolist(), truncation=True, max_length=d["max_length"])
+            enc = tok(df["text"].tolist(), truncation=True, max_length=self.max_length)
             rows = zip(enc["input_ids"], enc["attention_mask"], df["label"], strict=True)
             return [{"input_ids": i, "attention_mask": m, "labels": int(y)} for i, m, y in rows]
 
@@ -75,6 +76,11 @@ class RobertaDetector(Detector):
         self.model = AutoModelForSequenceClassification.from_pretrained(path)
         self.model.to("cuda" if torch.cuda.is_available() else "cpu").eval()
 
+    def visible_words(self, text):
+        if self.tokenizer is None:
+            self.load()
+        return super().visible_words(text)
+
     def predict_proba(self, texts):
         import torch
 
@@ -86,7 +92,7 @@ class RobertaDetector(Detector):
                 enc = self.tokenizer(
                     texts[i : i + 32],
                     truncation=True,
-                    max_length=self.cfg["max_length"],
+                    max_length=self.max_length,
                     padding=True,
                     return_tensors="pt",
                 ).to(self.model.device)

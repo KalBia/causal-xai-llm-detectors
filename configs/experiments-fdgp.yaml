@@ -1,0 +1,42 @@
+# Fast-DetectGPT on the first 50 test texts (docs/decisions-2026-12-19.md, section 1). The settings of
+# experiments-full.yaml, so the numbers are comparable. Pilot: set n_samples to 5 (explain, experiments, eval_detector).
+seed: 42
+data:
+  name: M4
+  language: en
+  raw_dir: external/M4/data
+  dir: data/
+  domain: [wikipedia, reddit, wikihow, arxiv]
+  excluded_models: [bloomz]
+  human_text_keys: [human_text, text, abstract]
+  machine_text_key: machine_text
+  model_families:
+    cohere: cohere
+    command: cohere
+    dolly: dolly
+    flan: flan-t5
+    gpt-3.5: chatgpt
+    chatgpt: chatgpt
+    text-davinci: davinci
+    davinci: davinci
+  strip_leading_regex: '^[;,\s]+'
+  prompt_prefixes: ["Write", "Please write", "I will ask you"]
+  min_words: 50
+  max_samples: 10000
+  split: {train: 0.70, val: 0.15, test: 0.15}
+detector:
+  name: fast-detectgpt      # zero-shot: no checkpoint, the window is the scoring model's context
+fast_detectgpt: {model: gpt-neo-2.7B, cache_dir: ~/.cache/huggingface}   # needs a ~16 GB GPU
+eval_detector: {n_samples: 50}   # eval-detector on the first 50 texts only
+explainers: [shap, random]   # IG needs gradients
+random_explainer: {n_draws: 3}
+explain: {split: test, n_samples: 50, output_dir: results/explain_fdgp}
+experiments: {split: test, n_samples: 50, output_dir: results/experiments_fdgp}
+shap: {mask_token: "[MASK]", max_evals: 200}
+integrated_gradients: {n_steps: 50, baseline: pad}
+interventions: [deletion, replacement]
+top_k: [1, 5, 10, 20]
+output_dir: results/
+tracking:
+  enabled: false
+  project: siwy-xai

@@ -24,8 +24,10 @@ def evaluate_detector(cfg: dict, split: str = "test") -> dict:
     from src.evaluation.metrics import auroc, macro_f1
 
     det = build_detector(cfg)
-    print(f"[eval-detector] load checkpoint {cfg['detector']['checkpoint_dir']}")
+    print(f"[eval-detector] load checkpoint {cfg['detector'].get('checkpoint_dir')}")
     df = pd.read_json(f"{cfg['data']['dir'].strip()}/{split}.jsonl", lines=True)
+    if cfg.get("eval_detector", {}).get("n_samples"):  # first texts only, Fast-DetectGPT is slow
+        df = df.head(cfg["eval_detector"]["n_samples"])
     probs = det.predict_proba(df["text"].tolist())
     y_true = df["label"].tolist()
     y_pred = [int(p >= 0.5) for p in probs]

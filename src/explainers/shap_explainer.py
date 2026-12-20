@@ -5,7 +5,7 @@ from numpy.typing import NDArray
 from shap import maskers
 from shap.explainers import PartitionExplainer
 
-from src.utils.text import word_spans
+from src.utils.text import detector_visible_words, word_spans
 
 from .base import Explainer
 
@@ -28,7 +28,7 @@ class _WordTokenizer:
 
 
 class ShapExplainer(Explainer):
-    """Word-level SHAP Partition Explainer over detector.predict_proba = P(AI)."""
+    """Word-level SHAP Partition Explainer over detector.predict_proba = P(AI), on the detector's window."""
 
     name = "shap"
 
@@ -43,8 +43,17 @@ class ShapExplainer(Explainer):
         return np.asarray(self.detector.predict_proba([str(t) for t in texts]), dtype=np.float64)
 
     def explain(self, text: str) -> tuple[list[str], NDArray[np.float64]]:
+        """SHAP values for the words inside the window, 0 for the rest."""
         tokens = text.split()
-        sv = self._explainer([text], max_evals=self.max_evals, silent=True)
-        values = np.asarray(sv.values, dtype=np.float64).reshape(-1)
-        assert values.shape[0] == len(tokens), f"shap returned {values.shape[0]} values for {len(tokens)} tokens"
+        values = np.zeros(len(tokens), dtype=np.float64)
+        visible = detector_visible_words(self.detector, text)
+        n_visible = sum(visible)
+        assert all(visible[:n_visible]), "the visible words of a text must be a prefix"
+        if n_visible:
+            # cut the text after the last visible word
+            head = text if n_visible == len(tokens) else text[: word_spans(text)[n_visible - 1][1]]
+            sv = self._explainer([head], max_evals=self.max_evals, silent=True)
+            head_values = np.asarray(sv.values, dtype=np.float64).reshape(-1)
+            assert head_values.shape[0] == n_visible, f"shap returned {head_values.shape[0]} values, {n_visible} words"
+            values[:n_visible] = head_values
         return tokens, values
