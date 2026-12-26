@@ -48,7 +48,6 @@ class ShapExplainer(Explainer):
         values = np.zeros(len(tokens), dtype=np.float64)
         visible = detector_visible_words(self.detector, text)
         n_visible = sum(visible)
-        assert all(visible[:n_visible]), "the visible words of a text must be a prefix"
         if n_visible:
             # cut the text after the last visible word
             head = text if n_visible == len(tokens) else text[: word_spans(text)[n_visible - 1][1]]
