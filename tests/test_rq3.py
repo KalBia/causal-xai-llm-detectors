@@ -45,7 +45,8 @@ def cfg(tmp_path, monkeypatch):
     (tmp_path / "data").mkdir()
     (tmp_path / "data" / "test.jsonl").write_text(json.dumps({"text": "a b c d", "label": 1}) + "\n")
     monkeypatch.setattr(
-        "src.experiments.faithfulness.build_interventions", lambda cfg, names=None, detector=None: {"deletion": Deletion()}
+        "src.experiments.faithfulness.build_interventions",
+        lambda cfg, names=None, detector=None: {"deletion": Deletion()},
     )
     return {
         "data": {"dir": str(tmp_path / "data") + "/"},
