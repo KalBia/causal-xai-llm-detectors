@@ -101,7 +101,7 @@ def run_faithfulness(
     pred_ai = {ti: p >= 0.5 for ti, p in p_ai.items()}
 
     explainers = build_explainers(cfg, detector, explainer_names)
-    interventions = build_interventions(cfg, intervention_names)
+    interventions = build_interventions(cfg, intervention_names, detector)
 
     # per text: explain -> build ablated variants -> score them -> append records -> checkpoint.
     # Checkpointing per text (not per run) is what makes a crash lose at most the in-flight text.

@@ -59,7 +59,7 @@ def _fake_builders(monkeypatch):
         "src.experiments.faithfulness.build_explainers", lambda cfg, det, names=None: {"fake": FakeExplainer()}
     )
     monkeypatch.setattr(
-        "src.experiments.faithfulness.build_interventions", lambda cfg, names=None: {"deletion": Deletion()}
+        "src.experiments.faithfulness.build_interventions", lambda cfg, names=None, detector=None: {"deletion": Deletion()}
     )
 
 
