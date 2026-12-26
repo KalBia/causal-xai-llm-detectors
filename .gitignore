@@ -6,9 +6,8 @@ __pycache__/
 .DS_Store
 data/*
 !data/.gitkeep
-results/experiments/*/*.jsonl
-results/experiments/*/*/*.jsonl
-results/experiments_pilot/
-results/explain/
+results/*
+!results/.gitkeep
+results_old/
 checkpoints/
 wandb/

@@ -17,6 +17,10 @@ dependencies = [
     "numba>=0.57",
     "llvmlite>=0.40",
     "accelerate>=1.1.0",
+    "datasets>=5.2.0",
+    "matplotlib>=3.10.9",
+    "scipy>=1.15.3",
+    "tqdm>=4.70.1",
 ]
 
 [dependency-groups]
