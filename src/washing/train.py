@@ -143,7 +143,7 @@ def train_washed(cfg: dict, detector) -> RobertaDetector:
 
     df = pd.read_json(f"{cfg['data']['dir'].strip()}/train.jsonl", lines=True)
     texts = df.sample(frac=1, random_state=meta["seed"])["text"].tolist()[: meta["train_samples"]]
-    max_length = cfg["detector"]["max_length"]
+    max_length = detector.max_length
     mask_token = cfg.get("shap", {}).get("mask_token", "[MASK]")
     size = meta["batch_size"]
     print(f"[washing] training on {len(texts)} texts, {meta['epochs']} epoch(s), device={device}")
