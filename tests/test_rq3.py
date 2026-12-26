@@ -118,9 +118,35 @@ def test_setup_guard_covers_explainer_settings(cfg):
     cfg["washing"] = {"checkpoint_dir": "washed", "lambda_expl": 1.0, "target_tokens": "stopwords"}
     cfg["detector"] = {"checkpoint_dir": "original"}
     cfg["shap"] = {"max_evals": 200}
-    meta = rq3_meta(cfg)
+    meta = rq3_meta(cfg, FakeDetector())
     cfg["shap"] = {"max_evals": 500}
-    assert rq3_meta(cfg) != meta  # a changed SHAP budget must invalidate stored records
+    assert rq3_meta(cfg, FakeDetector()) != meta  # a changed SHAP budget must invalidate stored records
+
+
+def test_setup_guard_covers_the_detector_name_and_window(cfg):
+    cfg["washing"] = {"checkpoint_dir": "washed", "lambda_expl": 1.0, "target_tokens": "stopwords"}
+    cfg["detector"] = {"checkpoint_dir": "original"}
+    meta = rq3_meta(cfg, FakeDetector())
+
+    class WideDetector(FakeDetector):
+        max_length = 256
+
+    class OtherDetector(FakeDetector):
+        name = "other"
+
+    assert rq3_meta(cfg, WideDetector()) != meta  # another window must invalidate stored records
+    assert rq3_meta(cfg, OtherDetector()) != meta  # another detector must invalidate stored records
+
+
+def test_reuse_refuses_when_the_detector_window_changed(cfg, tmp_path, monkeypatch):
+    _run(cfg, monkeypatch, GOOD, rq="rq1")
+
+    class WideDetector(FakeDetector):
+        max_length = 256
+
+    assert reuse_rq1(cfg, WideDetector(), ["fake"]) == 0  # another window: refuse
+    assert not (tmp_path / "results" / "rq3" / "deletion_fake-original.jsonl").exists()
+    assert reuse_rq1(cfg, FakeDetector(), ["fake"]) == 1  # the same window: copy
 
 
 def test_line_style_separates_explainer_from_model():

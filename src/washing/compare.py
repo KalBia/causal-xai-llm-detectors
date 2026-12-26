@@ -53,7 +53,7 @@ def compare(cfg: dict, original, washed, split: str | None = None, variant: str 
     names = [n for n in cfg["explainers"] if n != "random"]
     top_ks = sorted(cfg["top_k"])
     key = json.dumps(
-        [washing_meta(cfg), {n: cfg.get(n) for n in names}, top_ks, original.max_length], sort_keys=True
+        [washing_meta(cfg), {n: cfg.get(n) for n in names}, top_ks, getattr(original, "name", None), original.max_length], sort_keys=True
     )
     out_dir = (
         Path(w.get("output_dir", "results/experiments/rq3")) / f"{split}_{hashlib.sha1(key.encode()).hexdigest()[:8]}"

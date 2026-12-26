@@ -62,6 +62,23 @@ def _summarize(out_dir: Path) -> dict:
     }
 
 
+def faithfulness_meta(
+    cfg: dict, detector, explainer_names, intervention_names, split: str, top_ks: list
+) -> dict:
+    """Everything the stored records depend on: the detector (name + window), the explainers and their settings,
+    the interventions, top_k and the split. A run resumes only on an identical setup, so records produced under
+    different windows can never be mixed. (n_samples is deliberately absent: raising it mid-run just covers more
+    texts, and the progress file tracks which are done.)"""
+    return {
+        "detector": {"name": getattr(detector, "name", None), "max_length": getattr(detector, "max_length", None)},
+        "explainers": sorted(explainer_names or cfg.get("explainers") or []),
+        "explainer_settings": {n: cfg.get(n) for n in ("shap", "integrated_gradients", "random_explainer")},
+        "interventions": sorted(intervention_names or cfg.get("interventions") or []),
+        "top_k": top_ks,
+        "split": split,
+    }
+
+
 def run_faithfulness(
     cfg: dict, detector, explainer_names=None, intervention_names=None, rq: str = "faithfulness", label=None
 ) -> dict:
@@ -89,6 +106,17 @@ def run_faithfulness(
     suffix = f"-{label}" if label else ""
     progress_path = out_dir / (f"{rq}_{label}_progress.json" if label else f"{rq}_progress.json")
     done = _load_progress(progress_path)
+
+    if label is None:  # labeled runs (RQ3) share one dir; their setup guard is rq3_washing_meta.json
+        meta_path = out_dir / f"{rq}_meta.json"
+        meta = faithfulness_meta(cfg, detector, explainer_names, intervention_names, split, top_ks)
+        if meta_path.exists():
+            if json.loads(meta_path.read_text()) != meta:
+                raise RuntimeError(f"{out_dir} holds results of another setup; move or delete it first")
+        elif done or any(out_dir.glob("*.jsonl")):
+            raise RuntimeError(f"{out_dir} holds records without a setup record; move them aside and rerun")
+        else:
+            meta_path.write_text(json.dumps(meta, indent=2) + "\n")
 
     if getattr(detector, "model", None) is None and hasattr(detector, "load"):
         detector.load()  # white-box explainers (IG) need model + tokenizer

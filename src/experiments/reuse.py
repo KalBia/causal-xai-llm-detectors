@@ -11,9 +11,10 @@ TOLERANCE = 1e-3  # allowed difference of P(class) between the RQ1 run and the c
 def reuse_rq1(cfg: dict, detector, explainer_names: list[str], rq: str = "rq3") -> int:
     """Copy <output_dir>/rq1/deletion_<explainer>.jsonl to <rq>/deletion_<explainer>-original.jsonl.
 
-    Only texts that all explainers finished are copied, and only if every copied record matches the current
-    split (same id and text) and the current detector (same prediction). Explainer settings (shap max_evals,
-    random n_draws) are not stored in RQ1 records, so they cannot be checked. Returns the number of texts.
+    Only texts that all explainers finished are copied, and only if the RQ1 setup record (rq1_meta.json:
+    detector name + window, explainer settings, top_k, split) matches the current run and every copied record
+    matches the current split (same id and text) and the current detector (same prediction). Returns the number
+    of texts.
     """
     exp_cfg = cfg["experiments"]
     base = Path(exp_cfg.get("output_dir", "results/experiments"))
@@ -25,6 +26,27 @@ def reuse_rq1(cfg: dict, detector, explainer_names: list[str], rq: str = "rq3") 
     missing = [str(p) for p in sources.values() if not p.exists()]
     if missing:
         print(f"[{rq}] not reusing RQ1, missing: {', '.join(missing)}")
+        return 0
+
+    # the RQ1 run's setup record must match the current detector (name + window), explainers and split,
+    # otherwise records produced under another window could be mixed in
+    meta_path = base / "rq1" / "rq1_meta.json"
+    stored = json.loads(meta_path.read_text()) if meta_path.exists() else None
+    current = {
+        "detector": {"name": getattr(detector, "name", None), "max_length": getattr(detector, "max_length", None)},
+        "explainer_settings": {n: cfg.get(n) for n in ("shap", "integrated_gradients", "random_explainer")},
+        "top_k": sorted(cfg["top_k"]),
+        "split": exp_cfg.get("split", "test"),
+    }
+    if stored is None:
+        print(f"[{rq}] not reusing RQ1: no setup record {meta_path}; recomputing instead")
+        return 0
+    for key, value in current.items():
+        if stored.get(key) != value:
+            print(f"[{rq}] not reusing RQ1: setup mismatch in {key}: {stored.get(key)} != {value}; recomputing instead")
+            return 0
+    if not set(explainer_names) <= set(stored.get("explainers") or []):
+        print(f"[{rq}] not reusing RQ1: the RQ1 run did not cover all explainers; recomputing instead")
         return 0
 
     df = pd.read_json(f"{cfg['data']['dir'].strip()}/{exp_cfg.get('split', 'test')}.jsonl", lines=True)

@@ -136,3 +136,32 @@ def test_summary_covers_every_explainer_file(tmp_path, monkeypatch):
     assert set(summary) == {"deletion|fake_a", "deletion|fake_b"}
     for key in summary:
         assert summary[key]["comprehensiveness"] == {1: pytest.approx(0.4), 2: pytest.approx(0.6)}
+
+
+def test_run_refuses_to_resume_on_another_setup(tmp_path):
+    cfg = _cfg(tmp_path)
+    run_faithfulness(cfg, FakeDetector(), rq="test")
+    cfg["top_k"] = [1, 2, 3]
+    with pytest.raises(RuntimeError, match="another setup"):
+        run_faithfulness(cfg, FakeDetector(), rq="test")
+
+
+def test_run_refuses_to_resume_on_another_detector_window(tmp_path):
+    cfg = _cfg(tmp_path)
+    run_faithfulness(cfg, FakeDetector(), rq="test")
+
+    class WideDetector(FakeDetector):
+        max_length = 256
+
+    with pytest.raises(RuntimeError, match="another setup"):
+        run_faithfulness(cfg, WideDetector(), rq="test")
+
+
+def test_run_refuses_records_without_a_setup_record(tmp_path):
+    """Records from before the setup guard existed must be moved aside, not resumed on top of."""
+    cfg = _cfg(tmp_path)
+    out = tmp_path / "results" / "test"
+    out.mkdir(parents=True)
+    (out / "deletion_fake.jsonl").write_text(json.dumps({"id": 0, "kind": "remove"}) + "\n")
+    with pytest.raises(RuntimeError, match="without a setup record"):
+        run_faithfulness(cfg, FakeDetector(), rq="test")
