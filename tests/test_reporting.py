@@ -77,11 +77,29 @@ def test_summary_table_math():
         "deletion|random": {"deletion_auc": 0.9, "comprehensiveness": {"1": 0.0}, "sufficiency": {"1": 0.4}},
     }
     df = build_summary_table(summary, [1])
-    assert list(df.columns) == ["intervention", "explainer", "deletion_auc", "comp@1", "suff@1"]
+    assert list(df.columns) == ["intervention", "explainer", "stratum", "deletion_auc", "comp@1", "suff@1"]
     shap = df[df["explainer"] == "shap"].iloc[0]
     assert shap["deletion_auc"] == 0.4 and shap["comp@1"] == 0.1 and shap["suff@1"] == 0.5
     md = to_markdown(df)
-    assert md.splitlines()[0].startswith("| intervention | explainer |") and len(md.splitlines()) == 4
+    assert md.splitlines()[0].startswith("| intervention | explainer | stratum |") and len(md.splitlines()) == 4
+
+
+def test_summary_table_stratified():
+    summary = {
+        "deletion|shap": {
+            "deletion_auc": 0.4,
+            "comprehensiveness": {"1": 0.1},
+            "sufficiency": {"1": 0.5},
+            "strata": {
+                "short": {"deletion_auc": 0.3, "comprehensiveness": {"1": 0.2}, "sufficiency": {"1": 0.4}},
+                "long": {"deletion_auc": 0.5, "comprehensiveness": {"1": 0.0}, "sufficiency": {"1": 0.6}},
+            },
+        },
+    }
+    df = build_summary_table(summary, [1])
+    assert len(df) == 3 and set(df["stratum"]) == {"all", "short", "long"}
+    long_row = df[df["stratum"] == "long"].iloc[0]
+    assert long_row["deletion_auc"] == 0.5 and long_row["comp@1"] == 0.0 and long_row["suff@1"] == 0.6
 
 
 def test_run_report_writes_artifacts(tmp_path):
