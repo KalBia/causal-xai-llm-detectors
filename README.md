@@ -95,7 +95,7 @@ Use `configs/experiments-full.yaml` for the full run. The washed checkpoint is r
 
 **Cross test** (part of `just washing`): the words chosen by the control / washed explanations are deleted from the text and scored by the **original** detector (rows `*_on_original`). The scoring model is the same for both rankings, so the difference comes from the explanation alone.
 
-**Reusing RQ1:** with `washing.reuse_rq1: true` (full config) the original detector's records are copied from `results/experiments/rq1/*.jsonl` instead of computed again. Data and predictions are checked; `shap.max_evals` and `random_explainer.n_draws` are not stored in the records, so they must be the same as in the RQ1 run.
+**Reusing RQ1:** with `washing.reuse_rq1: true` (full config) the original detector's records are copied from `results/experiments/rq1/*.jsonl` instead of computed again. Data, predictions and the RQ1 setup record (`rq1_meta.json`: detector name + window, explainer settings, top_k, split) are checked; on any mismatch the records are recomputed instead of copied.
 
 **Status:** the code has only been smoke-tested on a tiny random model; there are no RQ3 results yet.
 
@@ -107,6 +107,7 @@ Use `configs/experiments-full.yaml` for the full run. The washed checkpoint is r
 
 - **Detector sanity check:** Macro-F1, AUROC.
 - **Causal faithfulness:** comprehensiveness, sufficiency (top-K tokens removed / kept; definitions from ERASER, DeYoung et al. 2020), deletion curve and its AUC, always against the random baseline. Deletion AUC is the area under the curve against K and is not normalised by the range of K.
+- **Limitation (truncation):** the detector reads only its visible window (the first `max_length` subwords, 512 for RoBERTa), so conclusions cover that window only — about 32% of test texts have tails the detector never sees. Intervention variants are built inside the window (no unseen tail word ever enters the detector's input), which makes our deletion operator differ from the standard full-document deletion used in earlier studies; the faithfulness tables are stratified by short vs long texts as a robustness check. Details: [docs/truncation-decision.md](docs/truncation-decision.md).
 
 ### Tech stack
 

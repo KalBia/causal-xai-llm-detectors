@@ -36,13 +36,13 @@ How to run the pipeline end to end, what each stage reads and writes, how to res
 
 Do not change `top_k`, thresholds or metric definitions between runs — numbers must stay comparable. `just washing` enforces this for RQ3: it stores the setup in `results/experiments/rq3/rq3_washing_meta.json` and refuses to resume on top of records made with other settings.
 
-## Known limitation: truncation
+## The detector's visible window (truncation)
 
-The detector reads at most 512 tokens, but the explainers, the random baseline and the interventions work on the whole text. About 32% of the texts are longer than that, and the cut part is not spread evenly across classes and domains, so it can bias the comparison against the random baseline. The decision is explained in `docs/decisions-2026-12-19.md`.
+The unit of analysis is the detector's visible window — the first `max_length` subwords (512 for RoBERTa, the scoring model's context, 2048 BPE, for Fast-DetectGPT). The explainers, the random baseline, the interventions and washing all take the window from the detector object, so a top-K never contains a word the detector cannot see. About 32% of the test texts exceed 512 subwords, unevenly across classes and domains. Setup guards (`<rq>_meta.json`, `rq3_washing_meta.json`, the compare resume hash) carry `detector.name` + `max_length` and refuse to mix records produced under different windows — move old results aside before rerunning under a changed window. Variants are built inside the window, so no unseen tail word ever enters the detector's input; what remains is that conclusions cover the visible window only, and that our deletion operator differs from the standard full-document deletion of earlier studies. The faithfulness tables are stratified by short vs long texts as a robustness check. Full decision: [truncation-decision.md](truncation-decision.md) (origin: `decisions-2026-12-19.md` §3).
 
 ## Resuming a long run (fault tolerance)
 
-`run_faithfulness` checkpoints per text: finished text ids go to `results/experiments/<rq>/<rq>_progress.json` (written atomically), records are appended to the JSONL files as each text completes, and a restarted run skips finished texts before any explaining/predicting ("resuming: N texts done"). RQ1 and RQ2 have separate progress files, so a crash in RQ2 never redoes RQ1. A crash loses at most the single in-flight text.
+`run_faithfulness` checkpoints per text: finished text ids go to `results/experiments/<rq>/<rq>_progress.json` (written atomically), records are appended to the JSONL files as each text completes, and a restarted run skips finished texts before any explaining/predicting ("resuming: N texts done"). A restarted run also refuses to continue on records made with a different setup (detector name + window, explainers and their settings, interventions, top_k, split — stored in `<rq>_meta.json`); move those records aside first. RQ1 and RQ2 have separate progress files, so a crash in RQ2 never redoes RQ1. A crash loses at most the single in-flight text.
 
 So the launch pattern for the full run is a retry loop around the same command — every attempt resumes:
 
