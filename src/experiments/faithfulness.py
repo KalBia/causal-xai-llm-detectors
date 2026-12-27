@@ -87,9 +87,7 @@ def _summarize(out_dir: Path) -> dict:
     return {key: _finalize(slot) for key, slot in agg.items()}
 
 
-def faithfulness_meta(
-    cfg: dict, detector, explainer_names, intervention_names, split: str, top_ks: list
-) -> dict:
+def faithfulness_meta(cfg: dict, detector, explainer_names, intervention_names, split: str, top_ks: list) -> dict:
     """Everything the stored records depend on: the detector (name + window), the explainers and their settings,
     the interventions, top_k and the split. A run resumes only on an identical setup, so records produced under
     different windows can never be mixed. (n_samples is deliberately absent: raising it mid-run just covers more

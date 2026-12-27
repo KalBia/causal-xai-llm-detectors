@@ -1,5 +1,9 @@
-import pytest
+from types import SimpleNamespace
 
+import pytest
+import torch
+
+from src.interventions import build_interventions
 from src.interventions.replacement import Replacement
 
 PROPOSALS = {"big": "large", "quick": "fast"}
@@ -38,11 +42,6 @@ def test_no_indices_returns_same_text_without_loading_model(monkeypatch):
 
 
 # ----------------------------------------------------------------------------- the window and the sliding window
-
-import torch
-from types import SimpleNamespace
-
-from src.interventions import build_interventions
 
 WORDS = ["aa", "bb", "cc", "dd", "ee", "ff", "gg", "hh", "ii", "jj"]  # 10 words, one subword each
 

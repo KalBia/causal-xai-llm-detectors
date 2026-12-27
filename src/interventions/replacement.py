@@ -38,7 +38,7 @@ class Replacement(Intervention):
 
     def _window(self) -> int | None:
         """Subwords the fill-mask call may read: the detector's window, capped at the model's own context."""
-        limits = [l for l in (self.max_length, self.model_max_length) if l is not None]
+        limits = [limit for limit in (self.max_length, self.model_max_length) if limit is not None]
         return min(limits) if limits else None
 
     def _encode(self, tokens: list[str], i: int):
