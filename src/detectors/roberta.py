@@ -23,9 +23,14 @@ class RobertaDetector(Detector):
             DataCollatorWithPadding,
             Trainer,
             TrainingArguments,
+            set_seed,
         )
 
         d = self.cfg
+        # Seed BEFORE creating the model: from_pretrained initializes the classification head from
+        # the global RNG, and the Trainer only applies its seed afterwards — without this line every
+        # run draws a different head and the reference metrics are not reproducible (found 2026-12-26).
+        set_seed(self.all_cfg.get("seed", 42))
         base = d.get("pretrained", "roberta-base")
         tok = AutoTokenizer.from_pretrained(base)
         model = AutoModelForSequenceClassification.from_pretrained(base, num_labels=2)

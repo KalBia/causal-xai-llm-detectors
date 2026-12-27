@@ -137,7 +137,7 @@ uv run python main.py --help
 
 ### Reproducing the trained detector
 
-The fine-tuned RoBERTa checkpoint is a derived artifact and is intentionally **not committed** (`checkpoints/` is gitignored, like `data/` and `results/`). Regenerate it deterministically (seed 42) with:
+The fine-tuned RoBERTa checkpoint is a derived artifact and is intentionally **not committed** (`checkpoints/` is gitignored, like `data/` and `results/`). Regenerate it with seed 42 — set before model creation since 2026-12-26, so the classification-head initialization is reproducible (expect only tiny numeric deviations across different GPUs) — with:
 
 ```bash
 uv sync            # dependencies (includes accelerate, required by HF Trainer)
@@ -146,7 +146,7 @@ just data          # build data/{train,val,test}.jsonl (10000 rows, balanced)
 just train         # fine-tune roberta-base -> checkpoints/roberta_m4/ (~3 min on an RTX 5070 Ti)
 ```
 
-Then run `just eval-detector` — it prints Macro-F1 / AUROC on the test split. Reference result (measured 2026-12-07): on the held-out test split (1508 texts, balanced human vs. machine), the fine-tuned detector reaches **Macro-F1 = 0.949** and **AUROC = 0.989**. In plain terms: it classifies roughly 95 out of 100 texts correctly in each class, and when you pick one random human and one random machine text, it ranks the machine one as "more AI" about 99 times out of 100. Quick check that a checkpoint exists: `ls checkpoints/roberta_m4` (expect `config.json`, `model.safetensors`, tokenizer files).
+Then run `just eval-detector` — it prints Macro-F1 / AUROC on the test split. Reference result (measured 2026-12-07): on the held-out test split (1508 texts, balanced human vs. machine), the fine-tuned detector reaches **Macro-F1 = 0.949** and **AUROC = 0.989**. Note: this run predates the 2026-12-26 seed fix — its head initialization was unseeded, so retraining does not reproduce these exact numbers; the reference values from the post-fix retrain are recorded in `docs/experiments.md`. In plain terms: it classifies roughly 95 out of 100 texts correctly in each class, and when you pick one random human and one random machine text, it ranks the machine one as "more AI" about 99 times out of 100. Quick check that a checkpoint exists: `ls checkpoints/roberta_m4` (expect `config.json`, `model.safetensors`, tokenizer files).
 
 ## Future work
 
