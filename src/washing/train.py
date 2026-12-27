@@ -22,6 +22,7 @@ from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 from src.detectors.roberta import RobertaDetector
 from src.utils.config import load_config
+from src.utils.jsonio import write_json_atomic
 from src.utils.text import subword_words, word_spans
 
 META_FILE = "washing_meta.json"
@@ -173,7 +174,7 @@ def train_washed(cfg: dict, detector) -> RobertaDetector:
     meta_path.unlink(missing_ok=True)  # written last, so an interrupted save is never reused
     student.save_pretrained(out_dir)
     tokenizer.save_pretrained(out_dir)
-    meta_path.write_text(json.dumps(meta, indent=2) + "\n")
+    write_json_atomic(meta_path, meta)  # written last, so an interrupted save is never reused
     print(f"[washing] saved -> {out_dir}")
     return _washed_detector(cfg)
 

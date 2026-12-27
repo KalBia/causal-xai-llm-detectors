@@ -6,7 +6,6 @@ crash loses at most the single in-flight text.
 """
 
 import json
-import os
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +14,7 @@ import pandas as pd
 from src.evaluation.metrics import comprehensiveness, deletion_auc, sufficiency
 from src.explainers import build_explainers
 from src.interventions import build_interventions
+from src.utils.jsonio import iter_jsonl, write_json_atomic
 from src.utils.text import detector_visible_words
 
 
@@ -37,9 +37,7 @@ def _load_progress(path: Path) -> set[int]:
 
 
 def _save_progress(path: Path, done: set[int]) -> None:
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"done": sorted(done)}))
-    os.replace(tmp, path)  # atomic: a crash never leaves a half-written progress file
+    write_json_atomic(path, {"done": sorted(done)}, indent=None)  # atomic: a crash never leaves a torn file
 
 
 def _new_slot() -> dict:
@@ -78,8 +76,7 @@ def _summarize(out_dir: Path) -> dict:
         key = f"{iname}|{ename}"
         slot = agg.setdefault(key, _new_slot())
         seen: set[tuple[int, str]] = set()  # per file: (id, kind) legitimately repeats across explainer files
-        for line in path.read_text().splitlines():
-            r = json.loads(line)
+        for r in iter_jsonl(path):
             if (r["id"], r["kind"]) in seen:  # crash between append and progress save -> keep first copy
                 continue
             seen.add((r["id"], r["kind"]))
@@ -146,7 +143,7 @@ def run_faithfulness(
         elif done or any(out_dir.glob("*.jsonl")):
             raise RuntimeError(f"{out_dir} holds records without a setup record; move them aside and rerun")
         else:
-            meta_path.write_text(json.dumps(meta, indent=2) + "\n")
+            write_json_atomic(meta_path, meta)
 
     if getattr(detector, "model", None) is None and hasattr(detector, "load"):
         detector.load()  # white-box explainers (IG) need model + tokenizer
@@ -216,7 +213,7 @@ def run_faithfulness(
         _save_progress(progress_path, done)
 
     summary = _summarize(out_dir)
-    (out_dir / f"{rq}_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    write_json_atomic(out_dir / f"{rq}_summary.json", summary)
     for key in sorted(summary):
         m = summary[key]
         comp = " ".join(f"K{k}={m['comprehensiveness'][k]:+.3f}" for k in top_ks)
@@ -248,10 +245,9 @@ def run_cross_test(cfg: dict, detector, explainer_names: list[str], sources: lis
                 dst = out_dir / f"{iname}_{ename}-{source}_on_original.jsonl"
                 done = set()
                 if dst.exists():
-                    done = {json.loads(line)["id"] for line in dst.read_text().splitlines()}
+                    done = {r["id"] for r in iter_jsonl(dst)}
                 records = {}
-                for line in src_path.read_text().splitlines():
-                    r = json.loads(line)
+                for r in iter_jsonl(src_path):
                     if r["kind"] == "remove" and r["id"] not in done:
                         records.setdefault(r["id"], r)
                 print(f"[{rq}] cross test: {ename}-{source} on original, {len(records)} texts")
@@ -261,7 +257,7 @@ def run_cross_test(cfg: dict, detector, explainer_names: list[str], sources: lis
                     _cross_one(detector, intervention, dst, ti, r, top_ks)
 
     summary = _summarize(out_dir)
-    (out_dir / f"{rq}_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    write_json_atomic(out_dir / f"{rq}_summary.json", summary)
     return summary
 
 

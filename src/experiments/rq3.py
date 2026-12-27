@@ -5,6 +5,7 @@ from pathlib import Path
 
 from src.experiments.faithfulness import run_cross_test, run_faithfulness
 from src.experiments.reuse import reuse_rq1
+from src.utils.jsonio import write_json_atomic
 from src.washing.compare import compare
 from src.washing.gate import check_gate
 from src.washing.train import control_config, train_washed, washing_meta
@@ -48,7 +49,7 @@ def _store_setup(cfg: dict, detector) -> None:
     """Record the setup, once the washed model has passed the gate and results are about to be written."""
     path = _meta_path(cfg)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(rq3_meta(cfg, detector), indent=2) + "\n")
+    write_json_atomic(path, rq3_meta(cfg, detector))
 
 
 def run_rq3(cfg: dict, detector) -> None:

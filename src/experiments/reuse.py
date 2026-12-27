@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.utils.jsonio import iter_jsonl, write_json_atomic
+
 TOLERANCE = 1e-3  # allowed difference of P(class) between the RQ1 run and the current detector
 
 
@@ -54,8 +56,7 @@ def reuse_rq1(cfg: dict, detector, explainer_names: list[str], rq: str = "rq3") 
     records: dict[str, dict] = {}
     for name, path in sources.items():
         found: dict = {}
-        for line in path.read_text().splitlines():
-            r = json.loads(line)
+        for r in iter_jsonl(path):
             found.setdefault(r["id"], {}).setdefault(r["kind"], r)
         records[name] = found
     ids = [
@@ -80,6 +81,6 @@ def reuse_rq1(cfg: dict, detector, explainer_names: list[str], rq: str = "rq3") 
             for i in ids:
                 for kind in ("remove", "keep"):
                     f.write(json.dumps(records[name][i][kind], ensure_ascii=False) + "\n")
-    progress_path.write_text(json.dumps({"done": ids}))
+    write_json_atomic(progress_path, {"done": ids}, indent=None)
     print(f"[{rq}] reused {len(ids)} texts of the original detector from RQ1")
     return len(ids)

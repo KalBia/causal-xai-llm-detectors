@@ -9,7 +9,7 @@ import json
 import numpy as np
 import pytest
 
-from src.experiments.faithfulness import run_faithfulness
+from src.experiments.faithfulness import _summarize, run_faithfulness
 from src.interventions.deletion import Deletion
 from src.reporting.tables import build_summary_table
 
@@ -275,3 +275,15 @@ def test_variants_are_built_inside_the_window(tmp_path, monkeypatch):
     assert "b c d" in variants  # remove top-1 ("a") from the head "a b c d"
     assert "c d" in variants  # remove top-2
     assert "a" in variants and "a b" in variants  # keep top-1 / top-2
+
+
+def test_summarize_tolerates_a_torn_line(tmp_path, capsys):
+    """A hard kill mid-write leaves a torn JSONL line; summarizing must skip it, not crash."""
+    cfg = _cfg(tmp_path)
+    run_faithfulness(cfg, FakeDetector(), rq="test")
+    out = tmp_path / "results" / "test"
+    with (out / "deletion_fake.jsonl").open("a") as f:
+        f.write('{"id": 0, "kind": "rem')  # torn line, as a hard kill mid-write would leave
+    summary = _summarize(out)
+    assert set(summary) == {"deletion|fake"}
+    assert "skipping unparseable line" in capsys.readouterr().out

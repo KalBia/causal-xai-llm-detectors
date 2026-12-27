@@ -47,3 +47,12 @@ def test_mixed_predictions(tmp_path, monkeypatch):
     m = evaluate_detector(_cfg(tmp_path), "test")
     assert m["macro_f1"] == pytest.approx(0.5)  # pred = [0, 1, 0, 1]
     assert m["auroc"] == pytest.approx(0.75)
+
+
+def test_single_class_subset_reports_auroc_none(tmp_path, monkeypatch):
+    """AUROC is undefined for a single-class subset (e.g. a tiny FDGP pilot head) — must not crash."""
+    _write_split(tmp_path, [{"text": "a", "label": 1}, {"text": "b", "label": 1}])
+    monkeypatch.setattr("src.detectors.build_detector", lambda cfg, name=None: FakeDetector([0.9, 0.8]))
+    m = evaluate_detector(_cfg(tmp_path), "test")
+    assert m["auroc"] is None
+    assert m["macro_f1"] == pytest.approx(1.0)

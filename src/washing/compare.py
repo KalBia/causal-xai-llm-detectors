@@ -20,6 +20,7 @@ from src.detectors.roberta import RobertaDetector
 from src.evaluation.metrics import auroc, macro_f1
 from src.explainers import build_explainers
 from src.utils.config import load_config
+from src.utils.jsonio import iter_jsonl, write_json_atomic
 from src.washing.train import control_config, is_target_word, perturb, train_washed, washing_meta
 
 
@@ -74,7 +75,7 @@ def compare(cfg: dict, original, washed, split: str | None = None, variant: str 
         "predictions": predictions,
         "explanations": explanations,
     }
-    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    write_json_atomic(out_dir / "summary.json", summary)
     print(f"[compare] saved -> {out_dir}")
     return summary
 
@@ -108,7 +109,7 @@ def _explanation_records(cfg: dict, original, washed, df: pd.DataFrame, names: l
     """
     target = cfg["washing"]["target_tokens"]
     top_ks = sorted(cfg["top_k"])
-    records = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    records = list(iter_jsonl(path)) if path.exists() else []
     done = {(r["id"], r["explainer"]) for r in records}
     explainers = {
         label: build_explainers(cfg, det, names) for label, det in (("original", original), ("washed", washed))

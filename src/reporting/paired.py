@@ -1,10 +1,11 @@
 """Paired differences to the original detector on the same texts, with bootstrap confidence intervals (RQ3)."""
 
-import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+from src.utils.jsonio import iter_jsonl
 
 from .tables import to_markdown
 
@@ -23,8 +24,7 @@ def bootstrap_ci(diffs: np.ndarray, n_boot: int = 2000, seed: int = 0) -> tuple[
 
 def _load(path: Path) -> dict:
     records: dict = {}
-    for line in path.read_text().splitlines():
-        r = json.loads(line)
+    for r in iter_jsonl(path):
         records.setdefault((r["id"], r["kind"]), r)  # first copy, as in the summary
     return records
 

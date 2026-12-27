@@ -122,3 +122,11 @@ class _GPTLikeTokenizer:
 
     def __call__(self, text, truncation=True):
         return {"input_ids": list(range(len(text.split())))}
+
+
+def test_none_model_max_length_means_no_window(monkeypatch):
+    """A tokenizer reporting model_max_length=None must not crash the max_length property."""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(FastDetectGPT, "_load_tokenizer", lambda self: SimpleNamespace(model_max_length=None))
+    assert build_detector(CFG).max_length is None

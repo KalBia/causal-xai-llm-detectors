@@ -31,6 +31,9 @@ def evaluate_detector(cfg: dict, split: str = "test") -> dict:
     probs = det.predict_proba(df["text"].tolist())
     y_true = df["label"].tolist()
     y_pred = [int(p >= 0.5) for p in probs]
-    metrics = {"split": split, "n": len(df), "macro_f1": macro_f1(y_true, y_pred), "auroc": auroc(y_true, probs)}
-    print(f"[eval-detector] {split} n={metrics['n']}  Macro-F1={metrics['macro_f1']:.4f}  AUROC={metrics['auroc']:.4f}")
+    metrics = {"split": split, "n": len(df), "macro_f1": macro_f1(y_true, y_pred), "auroc": None}
+    if len(set(y_true)) == 2:
+        metrics["auroc"] = auroc(y_true, probs)  # undefined for a single-class subset (e.g. a tiny FDGP pilot head)
+    auroc_str = f"{metrics['auroc']:.4f}" if metrics["auroc"] is not None else "n/a (single-class subset)"
+    print(f"[eval-detector] {split} n={metrics['n']}  Macro-F1={metrics['macro_f1']:.4f}  AUROC={auroc_str}")
     return metrics
