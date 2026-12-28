@@ -247,3 +247,41 @@ def test_run_explain_loads_split_and_caps_n_samples(tmp_path):
     lines = (tmp_path / "out" / "random" / "test.jsonl").read_text().splitlines()
     assert len(lines) == 1  # n_samples=1 caps the split
     assert json.loads(lines[0])["text"] == "hello world foo"
+
+
+def test_run_explain_loads_detector_before_building_explainers(tmp_path, monkeypatch):
+    """Regression (cluster 2026-12-26): build_explainers ran before detector.load(), so IG's constructor saw
+    model=None and the stage skipped IG with a misleading 'not white-box' message even for RoBERTa."""
+    from src.explainers import run as run_module
+
+    class FakeDetector:
+        name = "fake"
+        model = None
+        tokenizer = None
+        max_length = None
+
+        def load(self):
+            self.model = object()
+
+        def predict_proba(self, texts):
+            return [0.5] * len(texts)
+
+    det = FakeDetector()
+    seen = {}
+    real_build = run_module.build_explainers
+
+    def spy(cfg, detector, names=None):
+        seen["model_at_build"] = detector.model
+        return real_build(cfg, detector, names)
+
+    monkeypatch.setattr(run_module, "build_explainers", spy)
+    monkeypatch.setattr(run_module, "_load_texts", lambda cfg: [])
+    cfg = {
+        "data": {"dir": str(tmp_path)},
+        "explainers": ["random"],
+        "random_explainer": {"n_draws": 1},
+        "seed": 1,
+        "explain": {"split": "test", "n_samples": 1, "output_dir": str(tmp_path / "out")},
+    }
+    run_module.run_explain(cfg, det)
+    assert seen["model_at_build"] is not None, "explainers were built before the detector was loaded"

@@ -36,13 +36,15 @@ def run_explain(cfg: dict, detector) -> None:
     out_dir = Path(explain_cfg.get("output_dir", "results/explain"))
     texts = _load_texts(cfg)
 
-    explainers = build_explainers(cfg, detector)
+    # Load BEFORE building the explainers: IG's constructor refuses a detector whose model is None,
+    # so building first silently skipped IG even for a white-box detector (found on the cluster 2026-12-26).
     if getattr(detector, "model", None) is None and hasattr(detector, "load"):
         try:
             detector.load()
             print("[explain] loaded detector checkpoint")
         except Exception as e:
             print(f"[explain] checkpoint not loadable ({e}); white-box explainers will be skipped")
+    explainers = build_explainers(cfg, detector)
 
     for name, explainer in explainers.items():
         out_path = out_dir / name / f"{split}.jsonl"
