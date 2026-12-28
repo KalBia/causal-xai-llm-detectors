@@ -101,27 +101,50 @@ Plans for next week:
   * Implement the washing fine-tune (`src/washing/train.py`).
   * Run RQ3 (original vs washed detector). 
 
-  ## Weekly: 18.12.2026
-  Done:
-    * Analyzed the primary RQ1/RQ2 results (`just report` -> tables/curves in `results/experiments/rq{1,2}/`)
-    * Implemented RQ3 (explanation washing) on `feat/explanation-washing` (merged today)
-    * RQ3 reporting (`just report`): comparison table/curves, faithfulness tables, and `rq3_diff_*` paired differences vs the original with 95% bootstrap CIs.
-    * Data/model flow: per-text resumable runs, checkpoint reuse while training settings are unchanged, setup-record check (mismatched results never mix), optional RQ1 record reuse (`washing.reuse_rq1`).
-    * 52 offline tests (tiny RoBERTa built in-test): penalty gradient, target words, truncation masking, agreement gate, cross test, RQ1 reuse, bootstrap, report tables.
-    * Documented RQ3 in the README and `docs/experiments.md`.
-    * Measured the 512-token truncation issue: 31.9% of test texts exceed the detector's 512-subword window (uneven: human 43% vs AI 21%; wikihow-human 70% vs arxiv-human 0%); SHAP/IG already assign 0 to the invisible tail.
-    * Recorded scope decisions in `docs/decisions-2026-12-19.md`: 
-      * Fast-DetectGPT yes on a small subsample; 
-      * M4GT-Bench Task 3 out of scope (future work); 
-      * truncation kept but to be made a detector parameter.
-  
-  Delayed:
-    * Running RQ3 on the GPU (pilot then full) — implemented and smoke-tested on a tiny random model only; no RQ3 results yet, and the choice of `lambda_expl` needs the GPU run.
-  
-  Plans for next week:
-    * Implement the truncation-as-parameter decision (`docs/decisions-2026-12-19.md` section 3): `max_length` as a detector attribute, explainers restricted to the visible window, random baseline drawing only over visible words.
-    * Add Fast-DetectGPT to the pipeline on a small subsample (section 1 of the decisions doc).
-    * Run the RQ1+RQ2 once more!
-    * Run the RQ3 pilot, then the full run on the GPU (`just washing` with the pilot/full configs, resume-safe retry loop like `run-experiments-full.sh`).
-    * Analyze RQ3 (`just report` on `results/experiments/rq3/`)
-    * Draft the results section of the report (RQ1/RQ2 + RQ3).
+## Weekly: 18.12.2026
+Done:
+  * Analyzed the primary RQ1/RQ2 results (`just report` -> tables/curves in `results/experiments/rq{1,2}/`)
+  * Implemented RQ3 (explanation washing) on `feat/explanation-washing` (merged today)
+  * RQ3 reporting (`just report`): comparison table/curves, faithfulness tables, and `rq3_diff_*` paired differences vs the original with 95% bootstrap CIs.
+  * Data/model flow: per-text resumable runs, checkpoint reuse while training settings are unchanged, setup-record check (mismatched results never mix), optional RQ1 record reuse (`washing.reuse_rq1`).
+  * 52 offline tests (tiny RoBERTa built in-test): penalty gradient, target words, truncation masking, agreement gate, cross test, RQ1 reuse, bootstrap, report tables.
+  * Documented RQ3 in the README and `docs/experiments.md`.
+  * Measured the 512-token truncation issue: 31.9% of test texts exceed the detector's 512-subword window (uneven: human 43% vs AI 21%; wikihow-human 70% vs arxiv-human 0%); SHAP/IG already assign 0 to the invisible tail.
+  * Recorded scope decisions in `docs/decisions-2026-12-19.md`: 
+    * Fast-DetectGPT yes on a small subsample; 
+    * M4GT-Bench Task 3 out of scope (future work); 
+    * truncation kept but to be made a detector parameter.
+
+Delayed:
+  * Running RQ3 on the GPU (pilot then full) — implemented and smoke-tested on a tiny random model only; no RQ3 results yet, and the choice of `lambda_expl` needs the GPU run.
+
+Plans for next week:
+  * Implement the truncation-as-parameter decision (`docs/decisions-2026-12-19.md` section 3): `max_length` as a detector attribute, explainers restricted to the visible window, random baseline drawing only over visible words.
+  * Add Fast-DetectGPT to the pipeline on a small subsample (section 1 of the decisions doc).
+  * Run the RQ1+RQ2 once more!
+  * Run the RQ3 pilot, then the full run on the GPU (`just washing` with the pilot/full configs, resume-safe retry loop like `run-experiments-full.sh`).
+  * Analyze RQ3 (`just report` on `results/experiments/rq3/`)
+  * Draft the results section of the report (RQ1/RQ2 + RQ3).
+
+## Weekly: 25.12.2026
+Done:
+  * Implement the truncation-as-parameter decision (`docs/decisions-2026-12-19.md` section 3): `max_length` as a detector attribute, explainers restricted to the visible window, random baseline drawing only over visible words.
+  * Verified the implementation against the decision doc and closed the gaps: replacement/washing read the window from the detector, setup records carry detector name + window (records from different windows can never mix), short/long stratified reporting; added window-clean variants so ablations never reveal previously invisible tail words.
+  * Add Fast-DetectGPT to the pipeline on a small subsample (section 1 of the decisions doc): wrapper verified against the authors' code, config + slurm script ready.
+  * Ran Fast-DetectGPT on the first 50 test texts (55 min on the cluster RTX 4090).
+  * Re-ran RQ1+RQ2 on the full test split under the new window handling (remote GPU) - run completed, results sync pending.
+  * Fixed a seed-reproducibility bug in detector training (the classification head was initialized before the seed was set); retrained on the cluster and recorded the new reference metrics in the README and `docs/experiments.md`.
+  * Hardened the pipeline for long remote runs: atomic result writes, torn-line-tolerant readers, setup guards; fixed an explain-stage bug that silently skipped Integrated Gradients; CI green (ruff + 112 offline tests).
+  * Prepared the remote execution infrastructure (slurm scripts + an agent-executable runbook); the runs execute on the cluster (RTX 4090).
+
+Delayed:
+  * RQ3 (explanation washing): the first full attempt trained the washed + control models but failed the agreement gate.
+  * FDGP SHAP anomaly: diagnostic + a max_evals=2000 sensitivity run dispatched.
+  * Syncing the rerun results back from the cluster (zip of tables/summaries/curves only) and drafting the results section.
+
+Plans for next week:
+  * Finish RQ3: tuning on val, final run on the full test split, then analyze RQ3 (`just report` on `results/experiments/rq3/`).
+  * Resolve the FDGP SHAP anomaly and decide the reporting stance for the cross-detector comparison.
+  * Sync the results back and analyze the RQ1/RQ2 rerun (incl. short/long stratification) and the RoBERTa vs FDGP side-by-side.
+  * Draft the results section of the report (RQ1/RQ2 rerun + Fast-DetectGPT + RQ3).
+  * Draft the Introduction, Related Work and Methodology sections of the report.
