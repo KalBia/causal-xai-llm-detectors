@@ -95,7 +95,7 @@ Use `configs/experiments-full.yaml` for the full run. The washed checkpoint is r
 
 **Cross test** (part of `just washing`): the words chosen by the control / washed explanations are deleted from the text and scored by the **original** detector (rows `*_on_original`). The scoring model is the same for both rankings, so the difference comes from the explanation alone.
 
-**Reusing RQ1:** with `washing.reuse_rq1: true` (full config) the original detector's records are copied from `results/experiments/rq1/*.jsonl` instead of computed again. Data and predictions are checked; `shap.max_evals` and `random_explainer.n_draws` are not stored in the records, so they must be the same as in the RQ1 run.
+**Reusing RQ1:** with `washing.reuse_rq1: true` (full config) the original detector's records are copied from `results/experiments/rq1/*.jsonl` instead of computed again. Data, predictions and the RQ1 setup record (`rq1_meta.json`: detector name + window, explainer settings, top_k, split) are checked; on any mismatch the records are recomputed instead of copied.
 
 **Status:** the code has only been smoke-tested on a tiny random model; there are no RQ3 results yet.
 
@@ -107,6 +107,7 @@ Use `configs/experiments-full.yaml` for the full run. The washed checkpoint is r
 
 - **Detector sanity check:** Macro-F1, AUROC.
 - **Causal faithfulness:** comprehensiveness, sufficiency (top-K tokens removed / kept; definitions from ERASER, DeYoung et al. 2020), deletion curve and its AUC, always against the random baseline. Deletion AUC is the area under the curve against K and is not normalised by the range of K.
+- **Limitation (truncation):** the detector reads only its visible window (the first `max_length` subwords, 512 for RoBERTa), so conclusions cover that window only — about 32% of test texts have tails the detector never sees. Intervention variants are built inside the window (no unseen tail word ever enters the detector's input), which makes our deletion operator differ from the standard full-document deletion used in earlier studies; the faithfulness tables are stratified by short vs long texts as a robustness check. Details: [docs/truncation-decision.md](docs/truncation-decision.md).
 
 ### Tech stack
 
@@ -136,7 +137,7 @@ uv run python main.py --help
 
 ### Reproducing the trained detector
 
-The fine-tuned RoBERTa checkpoint is a derived artifact and is intentionally **not committed** (`checkpoints/` is gitignored, like `data/` and `results/`). Regenerate it deterministically (seed 42) with:
+The fine-tuned RoBERTa checkpoint is a derived artifact and is intentionally **not committed** (`checkpoints/` is gitignored, like `data/` and `results/`). Regenerate it with seed 42 — set before model creation since 2026-12-26, so the classification-head initialization is reproducible (expect only tiny numeric deviations across different GPUs) — with:
 
 ```bash
 uv sync            # dependencies (includes accelerate, required by HF Trainer)
@@ -145,7 +146,7 @@ just data          # build data/{train,val,test}.jsonl (10000 rows, balanced)
 just train         # fine-tune roberta-base -> checkpoints/roberta_m4/ (~3 min on an RTX 5070 Ti)
 ```
 
-Then run `just eval-detector` — it prints Macro-F1 / AUROC on the test split. Reference result (measured 2026-12-07): on the held-out test split (1508 texts, balanced human vs. machine), the fine-tuned detector reaches **Macro-F1 = 0.949** and **AUROC = 0.989**. In plain terms: it classifies roughly 95 out of 100 texts correctly in each class, and when you pick one random human and one random machine text, it ranks the machine one as "more AI" about 99 times out of 100. Quick check that a checkpoint exists: `ls checkpoints/roberta_m4` (expect `config.json`, `model.safetensors`, tokenizer files).
+Then run `just eval-detector` — it prints Macro-F1 / AUROC on the test split. Reference result (seed-fixed retrain, measured 2026-12-26 on an RTX 4090, commit f6908c7): on the held-out test split (1508 texts, balanced human vs. machine), the fine-tuned detector reaches **Macro-F1 = 0.9516** and **AUROC = 0.9898** (checkpoint = the best-val-loss epoch, here epoch 1 of 3; tiny numeric deviations across GPUs are possible). In plain terms: it classifies roughly 95 out of 100 texts correctly in each class, and when you pick one random human and one random machine text, it ranks the machine one as "more AI" about 99 times out of 100. Quick check that a checkpoint exists: `ls checkpoints/roberta_m4` (expect `config.json`, `model.safetensors`, tokenizer files).
 
 ## Future work
 

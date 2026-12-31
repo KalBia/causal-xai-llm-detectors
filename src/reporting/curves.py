@@ -1,10 +1,11 @@
 """Deletion/sufficiency curves from the per-text experiment JSONL records, plus plots."""
 
-import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+from src.utils.jsonio import iter_jsonl
 
 
 def load_curves(out_dir: Path) -> dict:
@@ -13,8 +14,7 @@ def load_curves(out_dir: Path) -> dict:
     for path in sorted(out_dir.glob("*_*.jsonl")):
         iname, ename = path.stem.split("_", 1)  # intervention names have no "_"; explainer names may
         acc: dict[tuple[str, int], list[float]] = {}
-        for line in path.read_text().splitlines():
-            r = json.loads(line)
+        for r in iter_jsonl(path):
             pmap = r.get("p_removed") or r.get("p_only_topk")
             for k, p in pmap.items():
                 acc.setdefault((r["kind"], int(k)), []).append(float(p))
@@ -61,6 +61,9 @@ def plot_curves(curves: dict, out_path: Path) -> None:
     import matplotlib.pyplot as plt
 
     interventions = sorted(curves)
+    if not interventions:
+        print("[report] no records to plot curves from")
+        return
     fig, axes = plt.subplots(1, len(interventions), figsize=(6 * len(interventions), 4), squeeze=False)
     for ax, iname in zip(axes[0], interventions, strict=True):
         for ename, kinds in sorted(curves[iname].items()):

@@ -18,7 +18,8 @@ from src.utils.text import visible_word_mask
 
 from .base import Detector
 
-SCRIPTS = Path("external/fast-detect-gpt/scripts")
+# Repo-root anchored: sys.path entries are CWD-relative, a bare relative path breaks on chdir.
+SCRIPTS = Path(__file__).resolve().parents[2] / "external" / "fast-detect-gpt" / "scripts"
 NO_LIMIT = 1_000_000  # HF's value for "no limit"
 
 
@@ -54,7 +55,7 @@ class FastDetectGPT(Detector):
     @property
     def max_length(self) -> int | None:
         limit = self._scoring_tokenizer().model_max_length
-        return limit if limit < NO_LIMIT else None
+        return limit if limit is not None and limit < NO_LIMIT else None
 
     def visible_words(self, text: str) -> list[bool]:
         return visible_word_mask(text, self._scoring_tokenizer(), self.max_length)

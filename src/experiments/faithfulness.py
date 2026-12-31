@@ -6,7 +6,6 @@ crash loses at most the single in-flight text.
 """
 
 import json
-import os
 from pathlib import Path
 
 import numpy as np
@@ -15,12 +14,20 @@ import pandas as pd
 from src.evaluation.metrics import comprehensiveness, deletion_auc, sufficiency
 from src.explainers import build_explainers
 from src.interventions import build_interventions
+from src.utils.jsonio import iter_jsonl, write_json_atomic
+from src.utils.text import detector_visible_words
 
 
 def _topk_indices(attributions, k: int) -> list[int]:
     """Indices of the k tokens with the largest |attribution|, most important first."""
     order = np.argsort(-np.abs(np.asarray(attributions, dtype=np.float64)))
     return [int(i) for i in order[:k]]
+
+
+def _head_tokens(detector, text: str) -> list[str]:
+    """The words inside the detector's window (a prefix of text.split()). Variants are built from these only,
+    so no previously invisible tail word ever enters the detector's input (decision 2026-12-26)."""
+    return text.split()[: sum(detector_visible_words(detector, text))]
 
 
 def _load_progress(path: Path) -> set[int]:
@@ -30,35 +37,68 @@ def _load_progress(path: Path) -> set[int]:
 
 
 def _save_progress(path: Path, done: set[int]) -> None:
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"done": sorted(done)}))
-    os.replace(tmp, path)  # atomic: a crash never leaves a half-written progress file
+    write_json_atomic(path, {"done": sorted(done)}, indent=None)  # atomic: a crash never leaves a torn file
+
+
+def _new_slot() -> dict:
+    return {"comprehensiveness": {}, "sufficiency": {}, "deletion_auc": []}
+
+
+def _accumulate(slot: dict, r: dict) -> None:
+    mname = "comprehensiveness" if r["kind"] == "remove" else "sufficiency"
+    for k, v in r[mname].items():
+        slot[mname].setdefault(int(k), []).append(v)
+    if r["kind"] == "remove":
+        slot["deletion_auc"].append(r["deletion_auc"])
+
+
+def _finalize(slot: dict) -> dict:
+    out = {}
+    for m, per_k in slot.items():
+        if m == "strata":
+            out[m] = {s: _finalize(sub) for s, sub in per_k.items()}
+        elif isinstance(per_k, dict):
+            out[m] = {k: float(np.mean(v)) for k, v in per_k.items()}
+        else:
+            out[m] = float(np.mean(per_k))
+    return out
 
 
 def _summarize(out_dir: Path) -> dict:
-    """Aggregate the per-text JSONL records in out_dir (the source of truth, incl. previous runs)."""
+    """Aggregate the per-text JSONL records in out_dir (the source of truth, incl. previous runs).
+
+    Records carrying the "long" flag (the text exceeds the detector's window) are additionally aggregated per
+    stratum under summary[key]["strata"]["short"|"long"], for the short-vs-long robustness tables. Records
+    without the flag (older runs) contribute only to the overall numbers."""
     agg: dict[str, dict] = {}
     for path in sorted(out_dir.glob("*_*.jsonl")):
         iname, ename = path.stem.split("_", 1)  # intervention names have no "_"; explainer names may
         key = f"{iname}|{ename}"
-        slot = agg.setdefault(key, {"comprehensiveness": {}, "sufficiency": {}, "deletion_auc": []})
+        slot = agg.setdefault(key, _new_slot())
         seen: set[tuple[int, str]] = set()  # per file: (id, kind) legitimately repeats across explainer files
-        for line in path.read_text().splitlines():
-            r = json.loads(line)
+        for r in iter_jsonl(path):
             if (r["id"], r["kind"]) in seen:  # crash between append and progress save -> keep first copy
                 continue
             seen.add((r["id"], r["kind"]))
-            mname = "comprehensiveness" if r["kind"] == "remove" else "sufficiency"
-            for k, v in r[mname].items():
-                slot[mname].setdefault(int(k), []).append(v)
-            if r["kind"] == "remove":
-                slot["deletion_auc"].append(r["deletion_auc"])
+            _accumulate(slot, r)
+            if "long" in r:
+                strata = slot.setdefault("strata", {})
+                _accumulate(strata.setdefault("long" if r["long"] else "short", _new_slot()), r)
+    return {key: _finalize(slot) for key, slot in agg.items()}
+
+
+def faithfulness_meta(cfg: dict, detector, explainer_names, intervention_names, split: str, top_ks: list) -> dict:
+    """Everything the stored records depend on: the detector (name + window), the explainers and their settings,
+    the interventions, top_k and the split. A run resumes only on an identical setup, so records produced under
+    different windows can never be mixed. (n_samples is deliberately absent: raising it mid-run just covers more
+    texts, and the progress file tracks which are done.)"""
     return {
-        key: {
-            m: ({k: float(np.mean(v)) for k, v in per_k.items()} if isinstance(per_k, dict) else float(np.mean(per_k)))
-            for m, per_k in slot.items()
-        }
-        for key, slot in agg.items()
+        "detector": {"name": getattr(detector, "name", None), "max_length": getattr(detector, "max_length", None)},
+        "explainers": sorted(explainer_names or cfg.get("explainers") or []),
+        "explainer_settings": {n: cfg.get(n) for n in ("shap", "integrated_gradients", "random_explainer")},
+        "interventions": sorted(intervention_names or cfg.get("interventions") or []),
+        "top_k": top_ks,
+        "split": split,
     }
 
 
@@ -72,6 +112,8 @@ def run_faithfulness(
         * comprehensiveness (score drop after removing top-K),
         * sufficiency (score drop after keeping only top-K)
         * and deletion AUC over K.
+    Variants are built from the words inside the detector's window only, so no previously invisible tail word
+    enters the detector's input (decision 2026-12-26).
     Explainers with several draws (the random baseline) are averaged over draws. Per-text records are
     appended to <output_dir>/<rq>/<intervention>_<explainer>.jsonl as texts complete, finished ids go to
     <rq>_progress.json (a restarted run skips them), and the aggregate <rq>_summary.json is recomputed
@@ -90,6 +132,17 @@ def run_faithfulness(
     progress_path = out_dir / (f"{rq}_{label}_progress.json" if label else f"{rq}_progress.json")
     done = _load_progress(progress_path)
 
+    if label is None:  # labeled runs (RQ3) share one dir; their setup guard is rq3_washing_meta.json
+        meta_path = out_dir / f"{rq}_meta.json"
+        meta = faithfulness_meta(cfg, detector, explainer_names, intervention_names, split, top_ks)
+        if meta_path.exists():
+            if json.loads(meta_path.read_text()) != meta:
+                raise RuntimeError(f"{out_dir} holds results of another setup; move or delete it first")
+        elif done or any(out_dir.glob("*.jsonl")):
+            raise RuntimeError(f"{out_dir} holds records without a setup record; move them aside and rerun")
+        else:
+            write_json_atomic(meta_path, meta)
+
     if getattr(detector, "model", None) is None and hasattr(detector, "load"):
         detector.load()  # white-box explainers (IG) need model + tokenizer
 
@@ -101,24 +154,25 @@ def run_faithfulness(
     pred_ai = {ti: p >= 0.5 for ti, p in p_ai.items()}
 
     explainers = build_explainers(cfg, detector, explainer_names)
-    interventions = build_interventions(cfg, intervention_names)
+    interventions = build_interventions(cfg, intervention_names, detector)
 
     # per text: explain -> build ablated variants -> score them -> append records -> checkpoint.
     # Checkpointing per text (not per run) is what makes a crash lose at most the in-flight text.
     for ti, text in todo:
         p_full = float(p_ai[ti]) if pred_ai[ti] else 1.0 - float(p_ai[ti])
+        head = _head_tokens(detector, text)  # variants are built inside the window only (decision 2026-12-26)
+        long = len(head) < len(text.split())  # does the text exceed the window? (for stratified tables)
         jobs = []  # (explainer, intervention, k, kind, variant_text)
         orders: dict[str, list] = {}  # explainer -> per draw, the top max(K) word indices (for run_cross_test)
         for ename, explainer in explainers.items():
-            tokens = explainer.explain(text)[0]
-            for attr in explainer.explain_draws(text):
-                orders.setdefault(ename, []).append(_topk_indices(attr, top_ks[-1]))
+            for attr in explainer.explain_draws(text):  # tokens are text.split() per the Explainer contract
+                orders.setdefault(ename, []).append([i for i in _topk_indices(attr, top_ks[-1]) if i < len(head)])
                 for k in top_ks:
-                    top = _topk_indices(attr, k)
-                    rest = [i for i in range(len(tokens)) if i not in set(top)]
+                    top = [i for i in _topk_indices(attr, k) if i < len(head)]
+                    rest = [i for i in range(len(head)) if i not in set(top)]
                     for iname, intervention in interventions.items():
-                        jobs.append((ename, iname, k, "remove", intervention.apply(tokens, top)))
-                        jobs.append((ename, iname, k, "keep", intervention.apply(tokens, rest)))
+                        jobs.append((ename, iname, k, "remove", intervention.apply(head, top)))
+                        jobs.append((ename, iname, k, "keep", intervention.apply(head, rest)))
         variant_p = detector.predict_proba([j[4] for j in jobs]) if jobs else []
 
         # raw[kind][(explainer, intervention)][k] -> per-draw probabilities of the predicted class
@@ -148,6 +202,7 @@ def run_faithfulness(
                     "p_full": p_full,
                     "predicted_ai": bool(pred_ai[ti]),
                     "kind": kind,
+                    "long": long,
                     **metrics,
                 }
                 with (out_dir / f"{iname}_{ename}{suffix}.jsonl").open("a") as f:
@@ -156,7 +211,7 @@ def run_faithfulness(
         _save_progress(progress_path, done)
 
     summary = _summarize(out_dir)
-    (out_dir / f"{rq}_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    write_json_atomic(out_dir / f"{rq}_summary.json", summary)
     for key in sorted(summary):
         m = summary[key]
         comp = " ".join(f"K{k}={m['comprehensiveness'][k]:+.3f}" for k in top_ks)
@@ -188,10 +243,9 @@ def run_cross_test(cfg: dict, detector, explainer_names: list[str], sources: lis
                 dst = out_dir / f"{iname}_{ename}-{source}_on_original.jsonl"
                 done = set()
                 if dst.exists():
-                    done = {json.loads(line)["id"] for line in dst.read_text().splitlines()}
+                    done = {r["id"] for r in iter_jsonl(dst)}
                 records = {}
-                for line in src_path.read_text().splitlines():
-                    r = json.loads(line)
+                for r in iter_jsonl(src_path):
                     if r["kind"] == "remove" and r["id"] not in done:
                         records.setdefault(r["id"], r)
                 print(f"[{rq}] cross test: {ename}-{source} on original, {len(records)} texts")
@@ -201,20 +255,20 @@ def run_cross_test(cfg: dict, detector, explainer_names: list[str], sources: lis
                     _cross_one(detector, intervention, dst, ti, r, top_ks)
 
     summary = _summarize(out_dir)
-    (out_dir / f"{rq}_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    write_json_atomic(out_dir / f"{rq}_summary.json", summary)
     return summary
 
 
 def _cross_one(detector, intervention, dst: Path, ti: int, source_record: dict, top_ks: list[int]) -> None:
     text = source_record["text"]
-    tokens = text.split()
+    head = _head_tokens(detector, text)
     jobs = []  # (kind, k, variant_text)
     for order in source_record["topk"]:
         for k in top_ks:
-            top = order[:k]
-            rest = [i for i in range(len(tokens)) if i not in set(top)]
-            jobs.append(("remove", k, intervention.apply(tokens, top)))
-            jobs.append(("keep", k, intervention.apply(tokens, rest)))
+            top = [i for i in order[:k] if i < len(head)]
+            rest = [i for i in range(len(head)) if i not in set(top)]
+            jobs.append(("remove", k, intervention.apply(head, top)))
+            jobs.append(("keep", k, intervention.apply(head, rest)))
     probs = detector.predict_proba([text] + [j[2] for j in jobs])
     pred_ai = probs[0] >= 0.5  # the class of the scoring model, not of the explaining one
     p_full = float(probs[0]) if pred_ai else 1.0 - float(probs[0])
@@ -222,7 +276,13 @@ def _cross_one(detector, intervention, dst: Path, ti: int, source_record: dict, 
     raw: dict[str, dict] = {"remove": {}, "keep": {}}
     for (kind, k, _), p in zip(jobs, probs[1:], strict=True):
         raw[kind].setdefault(k, []).append(float(p) if pred_ai else 1.0 - float(p))
-    base = {"id": ti, "text": text, "p_full": p_full, "predicted_ai": bool(pred_ai)}
+    base = {
+        "id": ti,
+        "text": text,
+        "p_full": p_full,
+        "predicted_ai": bool(pred_ai),
+        "long": len(head) < len(text.split()),
+    }
     removed = {k: float(np.mean(v)) for k, v in raw["remove"].items()}
     kept = {k: float(np.mean(v)) for k, v in raw["keep"].items()}
     lines = [

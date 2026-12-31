@@ -58,7 +58,9 @@ def visible_word_mask(text: str, tokenizer, max_length: int | None) -> list[bool
         raise ValueError("need a tokenizer to find the words inside the window")
     enc = tokenizer(text, truncation=True, max_length=max_length, return_offsets_mapping=True)
     seen = {i for i in subword_words(enc["offset_mapping"], spans) if i is not None}
-    return [i in seen for i in range(len(spans))]
+    mask = [i in seen for i in range(len(spans))]
+    assert mask == sorted(mask, reverse=True), "the visible words of a text must be a prefix"
+    return mask
 
 
 def detector_visible_words(detector, text: str) -> list[bool]:

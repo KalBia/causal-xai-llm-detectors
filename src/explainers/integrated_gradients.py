@@ -16,9 +16,14 @@ class IntegratedGradientsExplainer(Explainer):
     name = "integrated_gradients"
 
     def __init__(self, detector, n_steps: int = 50, baseline: str = "pad"):
-        if not isinstance(detector, WhiteBoxDetector) or detector.model is None:
+        if not isinstance(detector, WhiteBoxDetector):
             raise TypeError(
                 f"integrated_gradients requires a white-box detector (e.g. RoBERTa), got {type(detector).__name__}"
+            )
+        if detector.model is None:
+            raise TypeError(
+                f"integrated_gradients requires a white-box detector with a loaded model,"
+                f" got {type(detector).__name__} with model=None (load the checkpoint first)"
             )
 
         if baseline != "pad":
